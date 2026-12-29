@@ -1,0 +1,231 @@
+import json
+import shutil
+from hashlib import sha256
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from pocket_galaxy.fetch import Pixel, connect
+from pocket_galaxy.tiles import LEVELS, build
+
+# Two partitions of different sizes, in two base pixels of the sky.
+PARTITIONS = (Pixel(2, 1), Pixel(3, 200))
+# Together, more than the 10,000 brightest sources that the site keeps.
+SOURCES = 6_000
+
+
+def start(pixel: Pixel) -> int:
+    return pixel.number << 2 * (29 - pixel.level)
+
+
+def write_partition(root: Path, pixel: Pixel, rows: str) -> None:
+    file = root / pixel.partition
+    file.parent.mkdir(parents=True)
+    duckdb.execute(f"""
+        COPY (
+            SELECT * FROM ({rows}) t(
+                _healpix_29, source_id, parallax, parallax_over_error, tentative_parallax_bias,
+                unreliable_astrometry, phot_g_mean_mag, bp_rp
+            ) ORDER BY _healpix_29
+        ) TO '{file}' (FORMAT parquet)
+    """)
+    with (root / "partition_info.csv").open("a") as listing:
+        if listing.tell() == 0:
+            listing.write("Norder,Npix\n")
+        listing.write(f"{pixel.level},{pixel.number}\n")
+
+
+@pytest.fixture(scope="module")
+def sky(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """Random sources, with the gaps of the catalogue: no parallax, no colour, no flag."""
+    root = tmp_path_factory.mktemp("lsdb") / "copy"
+    for pixel in PARTITIONS:
+        width = 4 ** (29 - pixel.level)
+        write_partition(
+            root,
+            pixel,
+            f"""
+            SELECT
+                {start(pixel)} + (hash(i, 'p') % {width})::BIGINT, 0,
+                if(i % 10 = 0, NULL, 20 * (hash(i, 'x') % 1000 / 1000) ** 4 - 0.5),
+                if(i % 10 = 0, NULL, (hash(i, 'r') % 40)::INTEGER - 5),
+                if(i % 7 = 0, NULL, -0.04),
+                if(i % 11 = 0, NULL, i % 13 = 0),
+                8 + hash(i, 'g') % 1300 / 100,
+                if(i % 6 = 0, NULL, hash(i, 'c') % 500 / 100 - 1)
+            FROM range({SOURCES}) r(i)
+            """,
+        )
+    return f"{root}/"
+
+
+@pytest.fixture(scope="module")
+def site(sky: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("build")
+    build(sky, folder / "work", folder / "site")
+    return folder / "site"
+
+
+def write_sources(tmp_path: Path, *rows: str) -> str:
+    write_partition(tmp_path / "lsdb", PARTITIONS[0], f"VALUES {', '.join(rows)}")
+    return f"{tmp_path / 'lsdb'}/"
+
+
+def tiles(site: Path, view: str, level: int) -> str:
+    return f"read_parquet('{site}/{view}/{level}/*.parquet')"
+
+
+def checksums(site: Path) -> dict[str, str]:
+    files = sorted(file for file in site.rglob("*") if file.is_file())
+    return {str(file.relative_to(site)): sha256(file.read_bytes()).hexdigest() for file in files}
+
+
+def test_every_level_counts_every_source_once(site: Path) -> None:
+    for view, prefix in (("journey", "sources"), ("science", "total")):
+        for level in LEVELS[view]:
+            [sums] = duckdb.execute(
+                f"SELECT sum(COLUMNS('{prefix}_.*')) FROM {tiles(site, view, level)}"
+            ).fetchall()
+            assert sum(sums) == len(PARTITIONS) * SOURCES
+
+
+@pytest.mark.parametrize(
+    ("view", "fine", "columns"),
+    [
+        ("journey", 10, "sources_.*"),
+        ("journey", 8, "sources_.*"),
+        ("science", 8, "total.*|known.*"),
+    ],
+)
+def test_a_parent_is_the_sum_of_its_children(
+    site: Path, view: str, fine: int, columns: str
+) -> None:
+    children = duckdb.execute(f"""
+        SELECT pixel // 16 AS parent, sum(COLUMNS('{columns}'))
+        FROM {tiles(site, view, fine)} GROUP BY parent ORDER BY parent
+    """).fetchall()
+    parents = duckdb.execute(f"""
+        SELECT pixel, COLUMNS('{columns}') FROM {tiles(site, view, fine - 2)}
+        ORDER BY pixel
+    """).fetchall()
+    assert children == parents
+
+
+def test_every_pixel_is_in_the_tile_that_the_page_opens(site: Path) -> None:
+    for file in site.glob("*/*/*.parquet"):
+        [(first, last)] = duckdb.execute(f"SELECT min(pixel), max(pixel) FROM '{file}'").fetchall()
+        assert first // 4096 == last // 4096 == int(file.stem)
+
+
+def test_journey_shows_every_source_below_the_chosen_distance(sky: str, site: Path) -> None:
+    bounds = json.loads((site / "manifest.json").read_text())["layer_bounds"]
+
+    for layer, bound in enumerate(bounds):
+        shown = " + ".join(f"sources_{k:02d}" for k in range(layer + 1))
+        assert (
+            duckdb.execute(f"SELECT sum({shown}) FROM {tiles(site, 'journey', 10)}").fetchall()
+            == duckdb.execute(f"""
+                SELECT count(*) FROM read_parquet('{sky}dataset/*/*/*.parquet')
+                WHERE parallax_over_error > 10 AND unreliable_astrometry IS NOT true
+                  AND 1000 / (parallax - tentative_parallax_bias) BETWEEN 0 AND {bound}
+            """).fetchall()
+        )
+
+
+@pytest.mark.parametrize(
+    ("quality", "known"),
+    [
+        ("5.0, 50.0, -0.04, false", True),
+        ("5.0, 50.0, -0.04, NULL", True),  # binary solutions carry no flag
+        ("5.0, 10.0, -0.04, false", False),
+        ("5.0, 50.0, -0.04, true", False),
+        ("5.0, 50.0, NULL, false", False),
+        ("-5.0, -50.0, -0.04, false", False),
+        ("0.0, 0.0, -0.04, false", False),
+        ("NULL, NULL, NULL, NULL", False),
+    ],
+)
+def test_a_distance_needs_three_conditions(tmp_path: Path, quality: str, known: bool) -> None:
+    source = write_sources(tmp_path, f"({start(PARTITIONS[0])}, 0, {quality}, 12.0, 1.0)")
+    build(source, tmp_path / "work", tmp_path / "site")
+
+    layers = f"SELECT sources_02, sources_15 FROM {tiles(tmp_path / 'site', 'journey', 10)}"
+    slices = f"SELECT total_01, known_01 FROM {tiles(tmp_path / 'site', 'science', 8)}"
+    assert duckdb.execute(layers).fetchall() == [(int(known), int(not known))]
+    assert duckdb.execute(slices).fetchall() == [(1, int(known))]
+    distance = duckdb.execute(f"SELECT distance FROM '{tmp_path}/site/bright.parquet'").fetchall()
+    assert distance == [(pytest.approx(1000 / 5.04) if known else None,)]
+
+
+def test_coordinates_place_a_source_not_its_identifier(tmp_path: Path) -> None:
+    pixel = start(PARTITIONS[0]) // 4 ** (29 - 10)
+    elsewhere = 2**35 * 4 ** (12 - 10) * (pixel + 1)
+    source = write_sources(
+        tmp_path, f"({start(PARTITIONS[0])}, {elsewhere}, 5.0, 50.0, -0.04, false, 12.0, 1.0)"
+    )
+    build(source, tmp_path / "work", tmp_path / "site")
+
+    found = duckdb.execute(
+        f"SELECT pixel FROM {tiles(tmp_path / 'site', 'journey', 10)}"
+    ).fetchall()
+    assert found == [(pixel,)]
+
+
+def test_mean_colour_leaves_out_the_missing_ones(tmp_path: Path) -> None:
+    first = start(PARTITIONS[0])
+    near, far = "5.0, 50.0, -0.04, false, 12.0", "0.5, 50.0, -0.04, false, 12.0"
+    source = write_sources(
+        tmp_path,
+        f"({first}, 0, {near}, 1.0)",
+        f"({first}, 0, {near}, 2.0)",
+        f"({first}, 0, {near}, NULL)",
+        f"({first}, 0, {far}, NULL)",
+    )
+    build(source, tmp_path / "work", tmp_path / "site")
+
+    row = duckdb.execute(f"""
+        SELECT sources_02, color_02, sources_09, color_09
+        FROM {tiles(tmp_path / "site", "journey", 10)}
+    """).fetchall()
+    assert row == [(3, round(1.5 / 0.05), 1, None)]
+
+
+def test_bounds_of_the_manifest_are_those_of_the_counts() -> None:
+    with connect() as db:
+        layers = db.sql("""
+            SELECT distance_layer(bound), distance_layer(bound * 1.000001)
+            FROM (SELECT unnest(layer_bounds()) AS bound)
+        """).fetchall()
+        slices = db.sql("""
+            SELECT magnitude_slice(bound - 0.000001), magnitude_slice(bound)
+            FROM (SELECT unnest(slice_bounds()) AS bound)
+        """).fetchall()
+
+    assert layers == [(k, k + 1) for k in range(14)]
+    assert slices == [(k, k + 1) for k in range(17)]
+
+
+def test_brightest_sources_of_all_partitions(sky: str, site: Path) -> None:
+    bright = duckdb.execute(f"SELECT magnitude FROM '{site}/bright.parquet'").fetchall()
+    every = duckdb.execute(f"""
+        SELECT phot_g_mean_mag::REAL FROM read_parquet('{sky}dataset/*/*/*.parquet')
+        ORDER BY phot_g_mean_mag LIMIT 10000
+    """).fetchall()
+    assert len(bright) == 10_000
+    assert bright == every
+
+
+def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_path: Path) -> None:
+    source = f"{shutil.copytree(sky, tmp_path / 'lsdb')}/"
+    first, second = (Path(source) / pixel.partition for pixel in PARTITIONS)
+    second.rename(second.with_suffix(".away"))
+    with pytest.raises(duckdb.Error):
+        build(source, tmp_path / "again", tmp_path / "rebuilt")
+    second.with_suffix(".away").rename(second)
+    first.unlink()  # already counted, so the second run must not read it
+
+    build(source, tmp_path / "again", tmp_path / "rebuilt")
+
+    assert checksums(tmp_path / "rebuilt") == checksums(site)
+    assert not list((tmp_path / "again/catalogue").rglob("*.parquet"))

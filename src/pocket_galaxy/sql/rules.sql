@@ -1,0 +1,20 @@
+-- Layer k ends at 100 * 2^(k/2) parsecs. Layer 14 holds the known distances beyond.
+CREATE TEMP MACRO layer_bounds() AS [100 * 2 ** (k / 2) for k in range(14)];
+
+-- G magnitude: below 11, from 11 to 13, then steps of 0.5. The last slice has no end.
+CREATE TEMP MACRO slice_bounds() AS [11.0] || [13 + k / 2 for k in range(16)];
+
+-- A precise parallax can still be wrong: crowded fields put sources of the bulge next to the Sun.
+CREATE TEMP MACRO is_known(parallax_over_error, unreliable_astrometry, bias) AS coalesce(
+    parallax_over_error > 10 AND unreliable_astrometry IS DISTINCT FROM true AND bias IS NOT NULL,
+    false
+);
+
+-- In parsecs. The floor of 0.001 mas is 1 Mpc: a corrected parallax below zero is very far.
+CREATE TEMP MACRO distance(parallax, bias) AS 1000 / greatest(0.001, parallax - bias);
+
+CREATE TEMP MACRO distance_layer(distance) AS
+len(list_filter(layer_bounds(), lambda bound: bound < distance));
+
+CREATE TEMP MACRO magnitude_slice(magnitude) AS
+len(list_filter(slice_bounds(), lambda bound: bound <= magnitude));

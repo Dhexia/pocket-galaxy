@@ -7,6 +7,7 @@ from pocket_galaxy.fetch import (
     Pixel,
     check_partition,
     fetch_partition,
+    fetch_regions,
     read_file_list,
     read_partitions,
     region_pixel,
@@ -47,7 +48,11 @@ def write_partition(root: Path, *positions: int) -> str:
     file.parent.mkdir(parents=True)
     rows = ", ".join(f"({position}, 1.5, 12.0)" for position in positions)
     duckdb.sql(f"""
-        COPY (FROM (VALUES {rows}) t(_healpix_29, parallax, phot_g_mean_mag))
+        COPY (
+            SELECT *, 20.0 AS parallax_over_error, -0.04 AS tentative_parallax_bias,
+                   false AS unreliable_astrometry, 1.0 AS bp_rp
+            FROM (VALUES {rows}) t(_healpix_29, parallax, phot_g_mean_mag)
+        )
         TO '{file}' (FORMAT parquet)
     """)
     return f"{root}/"
@@ -127,6 +132,15 @@ def test_second_run_reads_nothing(tmp_path: Path) -> None:
     second = fetch_partition(source, Pixel(2, 1), ("_healpix_29",), tmp_path / "copy")
 
     assert second.stat().st_mtime_ns == written
+
+
+def test_copy_lists_what_it_holds(tmp_path: Path) -> None:
+    source = write_partition(tmp_path / "lsdb", START)
+    (tmp_path / "lsdb/partition_info.csv").write_text("Norder,Npix\n2,1\n2,3\n")
+
+    fetch_regions(source, ["0010"], tmp_path / "copy")
+
+    assert read_partitions(f"{tmp_path / 'copy'}/") == [Pixel(2, 1)]
 
 
 def test_interrupted_run_starts_the_partition_again(tmp_path: Path) -> None:
