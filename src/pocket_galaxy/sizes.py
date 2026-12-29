@@ -1,16 +1,12 @@
 import sys
 from pathlib import Path
 
-import duckdb
-
-from pocket_galaxy.fetch import GAIA_SOURCE, SQL, read_file_list
+from pocket_galaxy.fetch import GAIA_SOURCE, SQL, connect, read_file_list
 
 
 def write_column_sizes(files: list[str], output: Path) -> None:
     query = (SQL / "column_sizes.sql").read_text()
-    with duckdb.connect() as db:
-        # DuckDB opens one connection per thread, and the ESA server is public.
-        db.execute("SET threads = 8")
+    with connect() as db:
         db.sql(query, params={"files": files}).write_csv(str(output))
 
 

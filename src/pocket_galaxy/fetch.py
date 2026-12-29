@@ -12,8 +12,13 @@ class DataFile(NamedTuple):
     bytes: int
 
 
+def connect() -> duckdb.DuckDBPyConnection:
+    # The servers are public. The threads setting does not limit requests: DuckDB sends up to 32.
+    return duckdb.connect(config={"http_client_pool_capacity": 8})
+
+
 def read_file_list(source: str) -> list[DataFile]:
     query = (SQL / "file_list.sql").read_text()
-    with duckdb.connect() as db:
+    with connect() as db:
         rows = db.execute(query, {"source": source}).fetchall()
     return [DataFile(*row) for row in rows]

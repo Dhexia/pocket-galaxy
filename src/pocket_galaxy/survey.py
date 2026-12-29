@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 import duckdb
 
-from pocket_galaxy.fetch import GAIA_SOURCE, SQL, read_file_list
+from pocket_galaxy.fetch import GAIA_SOURCE, SQL, connect, read_file_list
 
 LSDB = "https://data.lsdb.io/hats/gaia_dr4/gaia/"
 # From sparse to dense: 17, 151, 702 and 11,270 sources per level 10 pixel.
@@ -107,7 +107,7 @@ def whole_sky(regions: list[Region], measured: dict[Region, float], level: int) 
 
 def check_order(file: str) -> tuple[int, int, int]:
     query = (SQL / "partition_order.sql").read_text()
-    with duckdb.connect() as db:
+    with connect() as db:
         [(rows, out_of_order, moved)] = db.execute(query, {"file": file}).fetchall()
     return rows, out_of_order, moved
 
@@ -153,8 +153,7 @@ def survey_regions(output: Path) -> list[tuple[object, ...]]:
 
     figures: list[dict[str, object]] = []
     weights: dict[tuple[str, int, str], dict[Region, float]] = {}
-    with duckdb.connect() as db:
-        db.execute("SET threads = 8")
+    with connect() as db:
         for region in (region for region in regions if region.name in REGIONS):
             load_sources(db, files[region.name], region.level, region.pixel)
             figures.append(region_figures(db, region, regions))
@@ -176,7 +175,7 @@ def survey_regions(output: Path) -> list[tuple[object, ...]]:
 
 def survey_partitions(output: Path, sample: int) -> list[tuple[object, ...]]:
     tile_rows: list[tuple[object, ...]] = []
-    with duckdb.connect() as db, TemporaryDirectory() as level_6:
+    with connect() as db, TemporaryDirectory() as level_6:
         pixels = db.sql(
             f"SELECT Norder, Npix FROM '{LSDB}partition_info.csv' ORDER BY ALL"
         ).fetchall()
