@@ -13,9 +13,16 @@ from typing import NamedTuple
 
 import duckdb
 
-from pocket_galaxy.fetch import GAIA_SOURCE, SQL, read_file_list
+from pocket_galaxy.fetch import (
+    GAIA_SOURCE,
+    LSDB,
+    SQL,
+    connect,
+    read_file_list,
+    read_partitions,
+    region_pixel,
+)
 
-LSDB = "https://data.lsdb.io/hats/gaia_dr4/gaia/"
 # From sparse to dense: 17, 151, 702 and 11,270 sources per level 10 pixel.
 REGIONS = ("0010", "31301", "32120", "7003002")
 TILES = (("journey", 10), ("journey", 8), ("science", 8))
@@ -32,11 +39,11 @@ class Region(NamedTuple):
 
     @property
     def level(self) -> int:
-        return len(self.name) - 1
+        return region_pixel(self.name).level
 
     @property
     def pixel(self) -> int:
-        return int(self.name[0], 16) * int(4**self.level) + int(self.name[1:], 4)
+        return region_pixel(self.name).number
 
     @property
     def bytes_per_area(self) -> float:
@@ -107,7 +114,7 @@ def whole_sky(regions: list[Region], measured: dict[Region, float], level: int) 
 
 def check_order(file: str) -> tuple[int, int, int]:
     query = (SQL / "partition_order.sql").read_text()
-    with duckdb.connect() as db:
+    with connect() as db:
         [(rows, out_of_order, moved)] = db.execute(query, {"file": file}).fetchall()
     return rows, out_of_order, moved
 
@@ -153,8 +160,7 @@ def survey_regions(output: Path) -> list[tuple[object, ...]]:
 
     figures: list[dict[str, object]] = []
     weights: dict[tuple[str, int, str], dict[Region, float]] = {}
-    with duckdb.connect() as db:
-        db.execute("SET threads = 8")
+    with connect() as db:
         for region in (region for region in regions if region.name in REGIONS):
             load_sources(db, files[region.name], region.level, region.pixel)
             figures.append(region_figures(db, region, regions))
@@ -176,21 +182,18 @@ def survey_regions(output: Path) -> list[tuple[object, ...]]:
 
 def survey_partitions(output: Path, sample: int) -> list[tuple[object, ...]]:
     tile_rows: list[tuple[object, ...]] = []
-    with duckdb.connect() as db, TemporaryDirectory() as level_6:
-        pixels = db.sql(
-            f"SELECT Norder, Npix FROM '{LSDB}partition_info.csv' ORDER BY ALL"
-        ).fetchall()
+    with connect() as db, TemporaryDirectory() as level_6:
         rows: list[tuple[object, ...]] = []
-        for level, pixel in random.Random(4).sample(pixels, sample):
-            path = f"dataset/Norder={level}/Dir={pixel // 10000 * 10000}/Npix={pixel}.parquet"
+        for pixel in random.Random(4).sample(read_partitions(LSDB), sample):
+            path = pixel.partition
             start = time.monotonic()
             with TemporaryDirectory() as folder:
-                load_sources(db, [LSDB + path], level, pixel)
+                load_sources(db, [LSDB + path], *pixel)
                 tile_bytes(db, "journey", 10, "parquet", Path(folder) / "journey")
                 tile_bytes(db, "science", 8, "parquet", Path(folder) / "science")
             seconds = time.monotonic() - start
             rows.append((path, *check_order(LSDB + path), round(seconds, 2)))
-            if level <= 6:
+            if pixel.level <= 6:
                 append_tile(db, "journey", 6)
                 append_tile(db, "science", 6)
         # A partition brings pixels in proportion to its area, so the sample weighs like the sky.
