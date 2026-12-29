@@ -1,0 +1,7 @@
+view,level,encoding,files,bytes
+journey,10,parquet,3072,166414701
+journey,10,json,3072,287819424
+journey,8,parquet,192,29564641
+journey,8,json,192,30918846
+science,8,parquet,192,36036112
+science,8,json,192,42626389
