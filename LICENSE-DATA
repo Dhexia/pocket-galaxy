@@ -1,0 +1,23 @@
+Gaia data: licence and credit
+
+The MIT licence in LICENSE covers the code only.
+
+Everything derived from Gaia data keeps the licence of the data, whether it is
+stored in this repository or published from it: tiles, images, extracts and
+tables.
+
+Licence: CC BY-NC 3.0 IGO, non-commercial use only
+  https://creativecommons.org/licenses/by-nc/3.0/igo/
+  Stated by ESA at https://www.cosmos.esa.int/web/gaia-users/license
+
+Credit: ESA/Gaia/DPAC
+
+Acknowledgement requested by the Gaia DR4 documentation:
+  https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/
+
+This work has made use of data from the European Space Agency (ESA) mission
+Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing
+and Analysis Consortium (DPAC,
+https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has
+been provided by national institutions, in particular the institutions
+participating in the Gaia Multilateral Agreement.
