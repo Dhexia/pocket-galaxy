@@ -2,7 +2,6 @@
 
 import csv
 import random
-import sys
 import time
 from collections import Counter
 from itertools import pairwise
@@ -13,16 +12,16 @@ from typing import NamedTuple
 
 import duckdb
 
+from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import (
     GAIA_SOURCE,
     LSDB,
-    SQL,
-    connect,
     read_file_list,
     read_partitions,
     region_pixel,
 )
 
+SQL = Path(__file__).parent
 # From sparse to dense: 17, 151, 702 and 11,270 sources per level 10 pixel.
 REGIONS = ("0010", "31301", "32120", "7003002")
 TILES = (("journey", 10), ("journey", 8), ("science", 8))
@@ -73,7 +72,7 @@ def limit_share(
 def tile_bytes(
     db: duckdb.DuckDBPyConnection, view: str, level: int, encoding: str, folder: Path
 ) -> int:
-    query = (SQL / f"survey_{view}.sql").read_text()
+    query = (SQL / f"{view}.sql").read_text()
     db.sql(query, params={"level": level}).create_view("tile", replace=True)
     db.execute(f"""
         COPY (SELECT *, pixel // 4096 AS file FROM tile)
@@ -83,7 +82,7 @@ def tile_bytes(
 
 
 def append_tile(db: duckdb.DuckDBPyConnection, view: str, level: int) -> None:
-    query = (SQL / f"survey_{view}.sql").read_text()
+    query = (SQL / f"{view}.sql").read_text()
     db.sql(query, params={"level": level}).create_view("tile", replace=True)
     db.execute(f"CREATE TABLE IF NOT EXISTS {view}_{level} AS FROM tile WITH NO DATA")
     db.execute(f"INSERT INTO {view}_{level} FROM tile")
@@ -206,10 +205,3 @@ def survey_partitions(output: Path, sample: int) -> list[tuple[object, ...]]:
     header = ("partition", "rows", "out_of_order", "moved", "tile_seconds")
     write_csv(output / "partitions.csv", header, rows)
     return tile_rows
-
-
-if __name__ == "__main__":
-    folder = Path(sys.argv[1])
-    folder.mkdir(parents=True, exist_ok=True)
-    tiles = survey_regions(folder) + survey_partitions(folder, sample=20)
-    write_csv(folder / "tiles.csv", ("view", "level", "encoding", "files", "bytes"), tiles)

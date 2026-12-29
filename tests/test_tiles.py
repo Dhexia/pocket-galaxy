@@ -6,7 +6,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from pocket_galaxy.fetch import Pixel, connect
+from pocket_galaxy.database import connect
+from pocket_galaxy.fetch import Pixel
 from pocket_galaxy.tiles import LEVELS, build
 
 # Two partitions of different sizes, in two base pixels of the sky.
