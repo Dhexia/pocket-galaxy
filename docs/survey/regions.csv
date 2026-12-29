@@ -1,5 +1,5 @@
-region,sources,sources_per_level_10_pixel,known_share,bias_missing_share,median_distance_change,limit_share_level_8,limit_share_level_9,limit_share_level_10,journey_level_10_bytes_per_pixel
-0010,285976,17.5,0.2154,0.0388,0.0476,0.0469,0.0,0.0,10.8
-31301,617687,150.8,0.1482,0.0575,0.0804,1.0,0.6025,0.0,14.6
-32120,2874191,701.7,0.0705,0.0748,0.0917,1.0,0.9961,0.1069,17.7
-7003002,2885218,11270.4,0.0118,0.4287,0.058,1.0,0.7812,0.0312,56.2
+region,sources,sources_per_level_10_pixel,sparser_sky,known_share,dropped_share,within_100_pc_cut_alone,within_100_pc,within_100_pc_expected,bias_effect,limit_share_level_8,limit_share_level_9,limit_share_level_10,limit_share_level_8_with_parents
+0010,285976,17.5,0.2943,0.2061,0.0432,491,415,431,0.0478,0.0391,0.0,0.0,1.0
+31301,617687,150.8,0.8064,0.1397,0.0578,292,98,108,0.0804,1.0,0.5684,0.0,1.0
+32120,2874191,701.7,0.9514,0.0652,0.0753,753,106,108,0.0917,1.0,0.9922,0.0903,1.0
+7003002,2885218,11270.4,0.9999,0.0046,0.612,8225,3,7,0.0849,1.0,0.6719,0.0195,1.0
