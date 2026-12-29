@@ -73,7 +73,7 @@ def limit_share(
 def tile_bytes(
     db: duckdb.DuckDBPyConnection, view: str, level: int, encoding: str, folder: Path
 ) -> int:
-    query = (SQL / f"{view}_tile.sql").read_text()
+    query = (SQL / f"survey_{view}.sql").read_text()
     db.sql(query, params={"level": level}).create_view("tile", replace=True)
     db.execute(f"""
         COPY (SELECT *, pixel // 4096 AS file FROM tile)
@@ -83,7 +83,7 @@ def tile_bytes(
 
 
 def append_tile(db: duckdb.DuckDBPyConnection, view: str, level: int) -> None:
-    query = (SQL / f"{view}_tile.sql").read_text()
+    query = (SQL / f"survey_{view}.sql").read_text()
     db.sql(query, params={"level": level}).create_view("tile", replace=True)
     db.execute(f"CREATE TABLE IF NOT EXISTS {view}_{level} AS FROM tile WITH NO DATA")
     db.execute(f"INSERT INTO {view}_{level} FROM tile")

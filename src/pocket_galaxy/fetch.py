@@ -47,7 +47,9 @@ def region_pixel(name: str) -> Pixel:
 
 def connect() -> duckdb.DuckDBPyConnection:
     # The servers are public. The threads setting does not limit requests: DuckDB sends up to 32.
-    return duckdb.connect(config={"http_client_pool_capacity": 8})
+    db = duckdb.connect(config={"http_client_pool_capacity": 8})
+    db.execute((SQL / "rules.sql").read_text())
+    return db
 
 
 def read_file_list(source: str) -> list[DataFile]:

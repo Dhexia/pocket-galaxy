@@ -3,6 +3,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from pocket_galaxy.fetch import connect
 from pocket_galaxy.survey import (
     Region,
     append_tile,
@@ -56,7 +57,7 @@ def test_sources_fall_in_their_distance_layer(tmp_path: Path) -> None:
         "(9, 5.0, 50.0, 0.0, 12.0, 1.0, true)",  # flagged as unreliable
         "(10, 5.0, 50.0, 0.0, 12.0, 1.0, NULL)",  # binary solutions carry no flag
     )
-    with duckdb.connect() as db:
+    with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
         layers = db.execute("SELECT layer FROM sources ORDER BY healpix29").fetchall()
 
@@ -69,7 +70,7 @@ def test_sources_outside_the_region_are_left_out(tmp_path: Path) -> None:
         "(0, 5.0, 50.0, 0.0, 12.0, 1.0, false)",
         f"({4 * CHILD}, 5.0, 50.0, 0.0, 12.0, 1.0, false)",
     )
-    with duckdb.connect() as db:
+    with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
 
         assert db.execute("SELECT count(*) FROM sources").fetchone() == (1,)
@@ -84,7 +85,7 @@ def test_known_distances_are_compared_with_the_cut_alone(tmp_path: Path) -> None
         "(3, 1.0, 50.0, -0.25, 12.0, 1.0, false)",
         "(4, 12.0, 5.0, -3.0, 12.0, 1.0, false)",
     )
-    with duckdb.connect() as db:
+    with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
 
         # Of the four sources above the cut, two are dropped. Three seem closer than 100 pc, one is.
@@ -100,7 +101,7 @@ def test_limit_magnitude_needs_twenty_sources_on_both_sides(tmp_path: Path) -> N
     file = write_sources(
         tmp_path / "a.parquet", *pixel(0, 20, 20), *pixel(1, 19, 20), *pixel(2, 20, 19)
     )
-    with duckdb.connect() as db:
+    with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
 
         assert limit_share(db, region_level=8, level=9, coarsest=9) == 0.25
@@ -110,7 +111,7 @@ def test_limit_magnitude_needs_twenty_sources_on_both_sides(tmp_path: Path) -> N
 
 def test_tiles_weigh_their_files(tmp_path: Path) -> None:
     file = write_sources(tmp_path / "a.parquet", "(0, 5.0, 50.0, 0.0, 12.0, 1.0, false)")
-    with duckdb.connect() as db:
+    with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
         weight = tile_bytes(db, "journey", level=9, encoding="parquet", folder=tmp_path / "tiles")
 
@@ -124,7 +125,7 @@ def test_tiles_of_several_partitions_add_up(tmp_path: Path) -> None:
     second = write_sources(
         tmp_path / "b.parquet", f"({4 * CHILD}, 5.0, 50.0, 0.0, 12.0, 1.0, false)"
     )
-    with duckdb.connect() as db:
+    with connect() as db:
         for pixel, file in enumerate((first, second)):
             load_sources(db, [file], level=8, pixel=pixel)
             append_tile(db, "journey", level=8)
