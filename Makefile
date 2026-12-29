@@ -1,4 +1,4 @@
-.PHONY: check fetch build sizes hr survey
+.PHONY: check fetch build sizes hr survey pleiades
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -25,3 +25,7 @@ hr:
 
 survey:
 	uv run --locked python -m pocket_galaxy.survey docs/survey
+
+# The real extract that the tests use.
+pleiades:
+	uv run --locked python -c "from pocket_galaxy.database import connect; connect().execute(open('tests/data/pleiades.sql').read())"
