@@ -94,9 +94,18 @@ def fetch_partition(source: str, pixel: Pixel, columns: tuple[str, ...], folder:
     return target
 
 
+def fetch_regions(source: str, names: list[str], folder: Path) -> None:
+    """Copy whole partitions, with the list that lets the build read the copy like LSDB."""
+    regions = [region_pixel(name) for name in names]
+    partitions = read_partitions(source)
+    for pixel in partitions:
+        if any(pixel.overlaps(region) for region in regions):
+            print(fetch_partition(source, pixel, TILE_COLUMNS, folder))
+    held = [pixel for pixel in partitions if (folder / pixel.partition).exists()]
+    lines = ["Norder,Npix", *(f"{level},{number}" for level, number in held)]
+    (folder / "partition_info.csv").write_text("\n".join(lines) + "\n")
+
+
 if __name__ == "__main__":
     folder, *names = sys.argv[1:]
-    regions = [region_pixel(name) for name in names]
-    for pixel in read_partitions(LSDB):
-        if any(pixel.overlaps(region) for region in regions):
-            print(fetch_partition(LSDB, pixel, TILE_COLUMNS, Path(folder)))
+    fetch_regions(LSDB, names, Path(folder))
