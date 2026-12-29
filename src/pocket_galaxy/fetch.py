@@ -3,6 +3,7 @@ from typing import NamedTuple
 
 import duckdb
 
+GAIA_SOURCE = "https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/"
 SQL = Path(__file__).parent / "sql"
 
 
