@@ -1,0 +1,18 @@
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+SQL = Path(__file__).parent / "sql"
+
+
+class DataFile(NamedTuple):
+    path: str
+    bytes: int
+
+
+def read_file_list(source: str) -> list[DataFile]:
+    query = (SQL / "file_list.sql").read_text()
+    with duckdb.connect() as db:
+        rows = db.execute(query, {"source": source}).fetchall()
+    return [DataFile(*row) for row in rows]
