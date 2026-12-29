@@ -3,7 +3,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from pocket_galaxy.fetch import connect
+from pocket_galaxy.database import connect
 from pocket_galaxy.survey import (
     Region,
     append_tile,

@@ -1,19 +1,18 @@
 import json
-import sys
 from importlib.metadata import version
 from pathlib import Path
 
 import duckdb
 
+from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import (
-    SQL,
     TILE_COLUMNS,
     Pixel,
-    connect,
     fetch_partition,
     read_partitions,
 )
 
+SQL = Path(__file__).parent
 LEVELS = {"journey": (6, 8, 10), "science": (6, 8)}
 # A tile holds 4 ** 6 pixels, so it is itself a pixel, six levels up.
 TILE_DEPTH = 6
@@ -95,8 +94,3 @@ def build(source: str, work: Path, site: Path) -> None:
         bright = [str(work / "bright" / pixel.partition) for pixel in partitions]
         write_query(db, "bright", {"files": bright}, site / "bright.parquet")
         write_manifest(db, totals.pop(), site)
-
-
-if __name__ == "__main__":
-    source, work, site = sys.argv[1:]
-    build(source, Path(work), Path(site))

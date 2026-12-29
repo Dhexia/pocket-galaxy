@@ -1,12 +1,11 @@
-import sys
 from pathlib import Path
 from typing import NamedTuple
 
-import duckdb
+from pocket_galaxy.database import connect
 
 GAIA_SOURCE = "https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/"
 LSDB = "https://data.lsdb.io/hats/gaia_dr4/gaia/"
-SQL = Path(__file__).parent / "sql"
+SQL = Path(__file__).parent
 TILE_COLUMNS = (
     "_healpix_29",
     "parallax",
@@ -43,13 +42,6 @@ def region_pixel(name: str) -> Pixel:
     # One base pixel, 0 to 9 then A and B, and one digit from 0 to 3 per level.
     level = len(name) - 1
     return Pixel(level, int(name[0], 12) * int(4**level) + int(name[1:] or "0", 4))
-
-
-def connect() -> duckdb.DuckDBPyConnection:
-    # The servers are public. The threads setting does not limit requests: DuckDB sends up to 32.
-    db = duckdb.connect(config={"http_client_pool_capacity": 8})
-    db.execute((SQL / "rules.sql").read_text())
-    return db
 
 
 def read_file_list(source: str) -> list[DataFile]:
@@ -104,8 +96,3 @@ def fetch_regions(source: str, names: list[str], folder: Path) -> None:
     held = [pixel for pixel in partitions if (folder / pixel.partition).exists()]
     lines = ["Norder,Npix", *(f"{level},{number}" for level, number in held)]
     (folder / "partition_info.csv").write_text("\n".join(lines) + "\n")
-
-
-if __name__ == "__main__":
-    folder, *names = sys.argv[1:]
-    fetch_regions(LSDB, names, Path(folder))
