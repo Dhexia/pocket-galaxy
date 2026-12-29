@@ -1,10 +1,15 @@
-.PHONY: check sizes hr survey
+.PHONY: check fetch sizes hr survey
+
+REGIONS = 0010
 
 check:
 	uv run --locked ruff format --check
 	uv run --locked ruff check
 	uv run --locked mypy
 	uv run --locked pytest
+
+fetch:
+	uv run --locked python -m pocket_galaxy.fetch data/lsdb $(REGIONS)
 
 sizes:
 	uv run --locked python -m pocket_galaxy.sizes docs/column_sizes.csv
