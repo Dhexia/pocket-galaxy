@@ -9,7 +9,7 @@ import pytest
 from lsdb_copy import start, write_partition
 
 from pocket_galaxy.database import connect
-from pocket_galaxy.fetch import Pixel
+from pocket_galaxy.fetch import Pixel, fetch_regions
 from pocket_galaxy.tiles import LEVELS, build
 from pocket_galaxy.tiles.verify import read_point_map, verify
 
@@ -226,6 +226,35 @@ def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_pat
 
     assert checksums(tmp_path / "rebuilt") == checksums(site)
     assert not list((tmp_path / "again/catalogue").rglob("*.parquet"))
+
+
+def test_counts_made_with_other_rules_are_refused(
+    sky: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    monkeypatch.setitem(LEVELS, "science", (6, 7))
+
+    with pytest.raises(ValueError, match="work holds counts made with other rules"):
+        build(sky, tmp_path / "work", tmp_path / "site")
+
+
+def test_a_shorter_list_leaves_no_old_tile(sky: str, tmp_path: Path) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    fetch_regions(sky, ["0010"], tmp_path / "region")
+
+    build(f"{tmp_path / 'region'}/", tmp_path / "work", tmp_path / "site")
+
+    assert json.loads((tmp_path / "site/manifest.json").read_text())["sources"] == SOURCES
+
+
+def test_levels_that_disagree_stop_the_build(sky: str, tmp_path: Path) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    counts = tmp_path / "work/science" / PARTITIONS[0].partition
+    duckdb.execute(f"COPY (FROM '{counts}' OFFSET 1) TO '{tmp_path}/short.parquet'")
+    (tmp_path / "short.parquet").replace(counts)
+
+    with pytest.raises(ValueError, match="do not hold the same number of sources"):
+        build(sky, tmp_path / "work", tmp_path / "site")
 
 
 @pytest.mark.parametrize(
