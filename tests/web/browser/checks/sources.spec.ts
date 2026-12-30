@@ -46,3 +46,18 @@ test("from close by, each source brighter than magnitude 16.5 is a point that a 
   await map.clickSky(x + 14, y);
   await expect(map.found).toContainText("8 sources");
 });
+
+test("what the eye sees reads none of these sources, even from close by", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const map = new MapPage(page);
+  const tiles = countFiles(page, /points\//);
+  await map.open();
+  await page.getByLabel("What the eye sees").check();
+  await map.visit("Pleiades");
+  for (let step = 0; step < STEPS; step++) await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForTimeout(500);
+  expect(tiles()).toBe(0);
+
+  await page.getByLabel("What the eye sees").uncheck();
+  await expect.poll(tiles).toBeGreaterThan(0);
+});
