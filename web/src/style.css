@@ -1,16 +1,32 @@
 :root {
   color-scheme: dark;
   --sky: #050508;
-  --ink: #f4eee4;
-  --soft: #b9b1a6;
-  --line: #ffffff2e;
-  --light: #ffc27a;
-  --edge: max(16px, env(safe-area-inset-left));
-  font: 15px/1.45 system-ui, sans-serif;
+  --surface: #0e1012;
+  --raised: #1b1e21;
+  --ink: #f3f4f5;
+  --soft: #a3a8ae;
+  --line: #ffffff1f;
+  --off: #ffffff29;
+  --mark: #ff8a3d;
+  --plot: 88px;
+  font: 14px/20px system-ui, sans-serif;
+}
+
+.science {
+  color-scheme: light;
+  --sky: #ffffff;
+  --surface: #ffffff;
+  --raised: #f1f2f3;
+  --ink: #14171a;
+  --soft: #5a6169;
+  --line: #14171a21;
+  --off: #14171a26;
+  --mark: #d4480b;
 }
 
 * {
   box-sizing: border-box;
+  min-width: 0;
 }
 
 [hidden] {
@@ -20,36 +36,478 @@
 body {
   position: fixed;
   inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 328px minmax(0, 1fr);
   margin: 0;
-  overflow: hidden;
   background: var(--sky);
   color: var(--ink);
 }
 
 h1,
 h2,
-p {
+p,
+ul,
+dl,
+dd {
   margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
 }
 
 a {
   color: inherit;
+  text-underline-offset: 2px;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 :focus-visible {
-  outline: 2px solid var(--light);
+  outline: 2px solid var(--mark);
   outline-offset: 2px;
+}
+
+.icon {
+  display: grid;
+  place-content: center;
+}
+
+.icon:hover,
+#places button:hover {
+  background: var(--raised);
+}
+
+/* The panel */
+
+#panel {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+#panel > header {
+  padding: 20px 20px 12px;
+}
+
+#panel section {
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+#sources,
+#note,
+#total,
+#found p,
+.legend,
+#places small,
+footer {
+  font-size: 13px;
+  color: var(--soft);
+}
+
+strong,
+dd,
+.axis,
+#total,
+#position {
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  height: 40px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+.tabs button:hover,
+.pair button:hover,
+.tabs [aria-pressed="true"],
+.pair [aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.tabs [aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 2px;
+  margin-bottom: 16px;
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.pair button {
+  height: 32px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+.pair [aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px #0003;
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-bottom: 16px;
+}
+
+#value {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* The chart, under an invisible slider whose thumb is as wide as a bar */
+
+#chart {
+  position: relative;
+  padding-top: 5px;
+  container-type: inline-size;
+}
+
+#chart input {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  width: 100%;
+  height: calc(var(--plot) + 5px);
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+#chart input::-webkit-slider-thumb {
+  width: calc(100cqi / var(--steps));
+  height: var(--plot);
+  appearance: none;
+}
+
+#chart input::-moz-range-thumb {
+  width: calc(100cqi / var(--steps));
+  height: var(--plot);
+  border: 0;
+}
+
+#chart input:focus-visible + .plot {
+  outline: 2px solid var(--mark);
+  outline-offset: 4px;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  height: var(--plot);
+  border-bottom: 1px solid var(--soft);
+}
+
+.bar {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  padding-inline: 0.5px;
+  --fill: var(--off);
+}
+
+.bar.on {
+  --fill: var(--ink);
+}
+
+.bar i {
+  width: 100%;
+  min-height: 1px;
+  background: var(--fill);
+}
+
+/* The sources without a distance */
+.layers .bar:nth-of-type(16) i {
+  background: repeating-linear-gradient(135deg, var(--fill) 0 2px, transparent 2px 5px);
+}
+
+.bar u {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  margin-bottom: -1px;
+  background: var(--mark);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.bar u.wider {
+  background: color-mix(in srgb, var(--mark) 45%, var(--surface));
+}
+
+.bar.last::before,
+.bar.last::after {
+  content: "";
+  position: absolute;
+  background: var(--mark);
+}
+
+.bar.last::before {
+  right: -1px;
+  top: 0;
+  bottom: -5px;
+  width: 2px;
+}
+
+.bar.last::after {
+  right: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.limit {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.limit.own {
+  background: var(--mark);
+}
+
+.slices .plot::after {
+  content: "50%";
+  position: absolute;
+  inset: auto 0 50%;
+  padding-right: 2px;
+  border-bottom: 1px dashed var(--soft);
+  text-align: right;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+}
+
+.axis {
+  position: relative;
+  height: 22px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+}
+
+.axis span {
+  position: absolute;
+  top: 4px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.axis span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 1px;
+  height: 4px;
+  background: var(--soft);
+}
+
+.axis .start {
+  transform: none;
+}
+
+.axis .start::before {
+  left: 0;
+}
+
+.axis .end {
+  transform: translateX(-100%);
+}
+
+.axis .end::before {
+  left: calc(100% - 1px);
+}
+
+#total {
+  margin-top: 8px;
+}
+
+.legend {
+  margin-top: 20px;
+}
+
+.legend ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend li i {
+  width: 10px;
+  height: 10px;
+  outline: 1px solid var(--line);
+}
+
+#ramp {
+  position: relative;
+  height: 8px;
+}
+
+#ramp-mark {
+  position: absolute;
+  inset-block: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+/* What the last click found */
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.head strong {
+  display: block;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.head button {
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px 0 0;
+  border-radius: 4px;
+  color: var(--soft);
+}
+
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 4px;
+}
+
+dt {
+  color: var(--soft);
+}
+
+dd {
+  text-align: right;
+}
+
+#found-note:not(:empty) {
+  margin-top: 8px;
+}
+
+#places {
+  margin: 8px -8px 0;
+}
+
+#places button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+
+footer {
+  display: grid;
+  gap: 8px;
+  padding: 16px 20px 20px;
+}
+
+summary {
+  color: var(--ink);
+  cursor: pointer;
+}
+
+details p {
+  margin-top: 8px;
+}
+
+/* The map */
+
+#stage {
+  position: relative;
+  overflow: hidden;
 }
 
 #sky {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
+  /* A fraction of a pixel would blur the image. */
+  height: round(down, 100%, 1px);
   cursor: grab;
   touch-action: none;
   opacity: 0;
-  transition: opacity 0.8s;
+  transition: opacity 0.5s;
 }
 
 #sky:active {
@@ -65,18 +523,18 @@ a {
 }
 
 #labels,
+#pin,
 #message,
-header {
+#position {
+  position: absolute;
   pointer-events: none;
 }
 
 #labels {
-  position: absolute;
   inset: 0;
-  overflow: hidden;
   font-size: 13px;
   opacity: 0;
-  transition: opacity 0.8s;
+  transition: opacity 0.5s;
 }
 
 .ready #labels {
@@ -85,35 +543,38 @@ header {
 
 #labels span {
   position: absolute;
-  padding-left: 14px;
   margin-top: -10px;
+  padding-left: 10px;
   white-space: nowrap;
-  text-shadow: 0 0 4px #000, 0 0 2px #000;
-}
-
-@media (max-width: 700px) {
-  .far #labels {
-    display: none;
-  }
+  text-shadow: 0 0 2px var(--sky), 0 0 3px var(--sky), 0 0 4px var(--sky), 0 0 6px var(--sky);
 }
 
 #labels span::before {
   content: "";
   position: absolute;
-  left: -5px;
-  top: 5px;
-  width: 9px;
-  height: 9px;
-  border: 1px solid var(--light);
+  left: -2px;
+  top: 8px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--sky);
+}
+
+#pin {
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--mark);
+  box-shadow: 0 0 0 1px var(--sky), inset 0 0 0 1px var(--sky);
 }
 
 #message {
-  position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
-  padding: 0 var(--edge);
+  padding: 0 16px;
   text-align: center;
   color: var(--soft);
 }
@@ -122,146 +583,78 @@ header {
   display: none;
 }
 
-header {
-  position: absolute;
-  inset: 0 0 auto;
-  padding: 14px 72px 36px var(--edge);
-  background: linear-gradient(#050508e6 40%, transparent);
+#position {
+  left: 16px;
+  bottom: 16px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 13px;
 }
 
-h1 {
-  font: 400 28px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-}
-
-header p {
-  margin-top: 4px;
-  color: var(--soft);
-}
-
-button,
-summary {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #0d0c10cc;
-  color: var(--ink);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:hover,
-summary:hover {
-  border-color: var(--light);
+#position:empty {
+  display: none;
 }
 
 nav {
   position: absolute;
-  top: 14px;
-  right: max(16px, env(safe-area-inset-right));
-  display: grid;
-  gap: 8px;
+  right: 16px;
+  bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
 }
 
 nav button {
   width: 40px;
-  padding: 0;
-  font-size: 20px;
+  height: 40px;
 }
 
-#card {
-  position: absolute;
-  top: 110px;
-  left: var(--edge);
-  max-width: min(340px, calc(100% - 2 * var(--edge)));
-  padding: 12px 16px;
-  border-left: 2px solid var(--light);
-  background: #0d0c10e6;
+nav button + button {
+  border-top: 1px solid var(--line);
 }
 
-h2 {
-  font-size: 15px;
+nav button:focus-visible {
+  outline-offset: -2px;
 }
 
-main {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 28px var(--edge) max(14px, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, #050508e6 40%);
-  pointer-events: none;
+@media (max-width: 800px) {
+  body {
+    grid-template: 46% minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  #stage {
+    order: -1;
+  }
+
+  #panel {
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  #panel > header {
+    padding-block: 12px 4px;
+  }
+
+  .tabs button,
+  #places button {
+    height: 44px;
+  }
+
+  .far #labels {
+    display: none;
+  }
 }
 
-main > *,
-.row > * {
-  pointer-events: auto;
+@media (hover: none) {
+  #position {
+    display: none;
+  }
 }
 
-label {
-  display: block;
-  font-variant-numeric: tabular-nums;
-}
-
-input[type="range"] {
-  display: block;
-  width: 100%;
-  height: 36px;
-  margin: 0;
-  accent-color: var(--light);
-  cursor: pointer;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  align-items: end;
-  pointer-events: none;
-}
-
-#places {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 3px;
-  margin: 0 -3px;
-}
-
-details {
-  position: relative;
-}
-
-summary {
-  display: flex;
-  align-items: center;
-  margin: 3px 0;
-  list-style: none;
-}
-
-summary::-webkit-details-marker {
-  display: none;
-}
-
-details[open] > summary {
-  border-color: var(--light);
-}
-
-details > div {
-  position: absolute;
-  right: 0;
-  bottom: 52px;
-  width: min(460px, calc(100vw - 2 * var(--edge)));
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 16px 18px;
-  background: #0d0c10f5;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-
-details p + p {
-  margin-top: 10px;
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

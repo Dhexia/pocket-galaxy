@@ -16,6 +16,18 @@ export async function keepDrawings(page: Page): Promise<void> {
   });
 }
 
+/** Red, green and blue of the sky at a place of the screen, from 0 to 255. Needs keepDrawings. */
+export async function colorAt(page: Page, x: number, y: number): Promise<number[]> {
+  return page.evaluate(
+    ([left, top]) => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.drawImage(document.getElementById("sky") as HTMLCanvasElement, -left, -top);
+      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    },
+    [x, y] as const,
+  );
+}
+
 /** Reads the light of the screen at every frame, for as long as an action lasts. */
 export async function recordLight(page: Page, action: () => Promise<void>): Promise<Frame[]> {
   const recorder = await page.evaluateHandle(

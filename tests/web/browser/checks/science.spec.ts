@@ -1,0 +1,93 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { direction, pixelAt } from "../../../../web/src/healpix.ts";
+import { ASIDE, LIMIT_RANGE, RAMP } from "../../../../web/src/limits.ts";
+import { readColumns } from "../../../../web/src/tiles.ts";
+import { directionAt, lookAt, wholeSky, zoomed } from "../../../../web/src/view.ts";
+import { colorAt, keepDrawings } from "../support/frames.ts";
+import { MapPage } from "../support/map-page.ts";
+import { countFiles } from "../support/tiles.ts";
+
+// Written by tests/generate/map_site.py, from the sources and not from the tiles.
+const LIMITS = new URL("../../../../data/test-limits.parquet", import.meta.url);
+const PLEIADES = direction(56.601, 24.114);
+
+const rgb = (hex: string): number[] => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+
+/** The colour of a limit, from 0 to 255: the ramp is straight between two of its stops. */
+function colorOf(limit: number): number[] {
+  if (limit === Infinity) return rgb(ASIDE.never);
+  const [low, high] = LIMIT_RANGE;
+  const at = Math.max(0, Math.min(1, (limit - low) / (high - low))) * (RAMP.length - 1);
+  const stop = Math.min(RAMP.length - 2, Math.floor(at));
+  const [a, b] = [rgb(RAMP[stop]), rgb(RAMP[stop + 1])];
+  return a.map((value, i) => value + (b[i] - value) * (at - stop));
+}
+
+test("FR-02: a pixel has the limit of the second program, in the panel and in its colour", async ({ page }) => {
+  const { pixel, magnitude } = await readColumns(new Uint8Array(readFileSync(LIMITS)).buffer);
+  const limits = new Map(Array.from(pixel, (number, row) => [Number(number), Number(magnitude[row])]));
+  await keepDrawings(page);
+  const map = new MapPage(page);
+  await map.open();
+  await map.visit("Pleiades");
+  await map.show("Science");
+  const { width, height } = await map.size();
+  const view = zoomed(lookAt(wholeSky(width, height), PLEIADES), 16);
+
+  // Left out: places outside the generated region, and those that the edge of two pixels crosses.
+  const places = [0.3, 0.4, 0.5, 0.6, 0.7].flatMap((x) => [0.35, 0.45, 0.55].flatMap((y) => {
+    const [left, top] = [Math.round(x * width), Math.round(y * height)];
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => pixelAt(8, directionAt(view, left + i, top + j)!));
+    const expected = limits.get(corners[0]);
+    return expected === undefined || new Set(corners).size > 1 ? [] : [{ place: [left, top] as const, expected }];
+  }));
+
+  for (const { place, expected } of places) {
+    // Until the finest tile is drawn, a click reads a wider pixel.
+    await expect(async () => {
+      await map.clickSky(...place);
+      const found = await page.locator("#found-value").textContent({ timeout: 500 });
+      if (expected === Infinity) expect(found).toBe("Not reached");
+      else expect(Math.abs(Number(found!.split("G = ")[1]) - expected)).toBeLessThanOrEqual(0.01);
+      const color = await colorAt(page, ...place);
+      colorOf(expected).forEach((value, i) => expect(Math.abs(color[i] - value)).toBeLessThanOrEqual(2));
+    }).toPass({ timeout: 15_000 });
+  }
+  expect(new Set(places.map(({ expected }) => expected)).size).toBeGreaterThan(5);
+});
+
+test("the science view reads its tiles once it is opened, and its slider reads none", async ({ page }) => {
+  const map = new MapPage(page);
+  const tiles = countFiles(page, /science\//);
+  await map.open();
+  await page.waitForTimeout(300);
+  expect(tiles()).toBe(0);
+
+  await map.show("Science");
+  const once = tiles();
+  expect(once).toBe(12);
+  await page.getByRole("button", { name: "Share known" }).click();
+  for (const slice of [0, 9, 17]) await map.slideTo(slice);
+  await map.show("Journey");
+  await map.show("Science");
+  await page.waitForTimeout(300);
+  expect(tiles()).toBe(once);
+});
+
+test("the share up to a magnitude counts the sources of the pixel", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+  await map.visit("Pleiades");
+  await map.show("Science");
+  await page.getByRole("button", { name: "Share known" }).click();
+  await map.slideTo(17);
+  const { width, height } = await map.size();
+
+  // Sixteen pixels of level 10 make one of level 8. Each holds eight sources, three with a known distance.
+  await expect(async () => {
+    await map.clickSky(width / 2, height / 2);
+    await expect(page.locator("#found-value")).toHaveText("37.5%", { timeout: 500 });
+    await expect(map.fact("Known distances")).toHaveText("48 of 128", { timeout: 500 });
+  }).toPass();
+});

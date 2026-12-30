@@ -2,18 +2,18 @@ import { expect, test } from "@playwright/test";
 import { MapPage } from "../support/map-page.ts";
 import { countFiles } from "../support/tiles.ts";
 
-// What tests/generate/map_site.py puts in each pixel of the region.
-const COUNTS = ["8 sources, 3 with a known distance", "2 within 200 pc (652 light-years)"];
-
 test("a click gives the counts that the build wrote in the tile", async ({ page }) => {
   const map = new MapPage(page);
   await map.open();
   await map.visit("Pleiades");
-  const { width, height } = page.viewportSize()!;
+  const { width, height } = await map.size();
 
   await map.clickSky(width / 2, height / 2);
 
-  for (const line of COUNTS) await expect(map.card).toContainText(line);
+  // What tests/generate/map_site.py puts in each pixel of the region.
+  await expect(map.found).toContainText("8 sources");
+  await expect(map.fact("Known distance")).toHaveText("3 (37.5%)");
+  await expect(map.fact("Within 200 pc")).toHaveText("2");
 });
 
 test("the slider reads no tile", async ({ page }) => {
@@ -24,11 +24,29 @@ test("the slider reads no tile", async ({ page }) => {
 
   for (const layer of [0, 7, 14]) await map.slideTo(layer);
 
-  await expect(page.locator("#limit-text")).toHaveText("All the sources with a known distance");
+  await expect(map.value).toHaveText("Any distance");
   await page.waitForTimeout(500);
   expect(tiles()).toBe(0);
   await map.visit("Pleiades");
   await expect.poll(tiles).toBeGreaterThan(0);
+});
+
+test("the chart is the slider: it follows the pointer, then the arrows", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+
+  await page.mouse.move(...await map.bar(15, 16));
+  await page.mouse.down();
+  await page.mouse.move(...await map.bar(2, 16), { steps: 5 });
+  await page.mouse.up();
+  await expect(map.value).toHaveText("200 pc");
+  await page.keyboard.press("ArrowRight");
+  await expect(map.value).toHaveText("283 pc");
+
+  await map.show("Science");
+  await expect(map.value).toContainText("G = ");
+  await page.mouse.click(...await map.bar(9, 18));
+  await expect(map.value).toHaveText("G < 17");
 });
 
 test("a visitor without a pointer can go to a place and read it", async ({ page }) => {
@@ -41,21 +59,41 @@ test("a visitor without a pointer can go to a place and read it", async ({ page 
   await map.sky.focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
-  await expect(map.card).toContainText(COUNTS[0]);
+  await expect(map.found).toContainText("8 sources");
 
   await page.keyboard.press("0");
   await expect(page.locator("body")).toHaveClass(/far/);
 });
 
+test("the map reaches the place even if its size changes on the way", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+
+  await page.getByRole("button", { name: "Pleiades" }).click();
+  await page.setViewportSize({ width: 1000, height: 600 });
+
+  await map.arriveAt("Pleiades");
+  await expect(page.locator("body")).not.toHaveClass(/far/);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  test("a tap brings what it found on the screen", async ({ page }) => {
+    const map = new MapPage(page);
+    await map.open();
+    await map.visit("Pleiades");
+    await map.sky.tap();
+    await expect(map.fact("Known distance")).toBeInViewport();
+  });
 
   test("two fingers zoom", async ({ page }) => {
     const map = new MapPage(page);
     await map.open();
     await expect(page.locator("body")).toHaveClass(/far/);
     const screen = await page.context().newCDPSession(page);
-    const fingers = (gap: number) => [{ x: 195 - gap, y: 390, id: 0 }, { x: 195 + gap, y: 390, id: 1 }];
+    const [x, y] = await map.middle();
+    const fingers = (gap: number) => [{ x: x - gap, y, id: 0 }, { x: x + gap, y, id: 1 }];
 
     await screen.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(15) });
     for (let gap = 30; gap <= 180; gap += 15) {

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parquetReadObjects } from "hyparquet";
 import { decompressZstd } from "hyparquet-compressors";
 
-import { centreOf, direction, pixelAt } from "../../../web/src/healpix.ts";
+import { centreOf, direction, pixelAt, positionOf } from "../../../web/src/healpix.ts";
 
 const SKY = new URL("../../data/sky.parquet", import.meta.url);
 
@@ -20,6 +20,8 @@ test("real sources fall in the pixel given by the catalogue, at every level", as
       const expected = Number(_healpix_29 >> BigInt(2 * (29 - level)));
       assert.equal(pixelAt(level, direction(ra, dec)), expected, `${ra} ${dec} level ${level}`);
     }
+    const [east, north] = positionOf(direction(ra, dec));
+    assert.ok(Math.abs(east - ra) < 1e-9 && Math.abs(north - dec) < 1e-9, `${ra} ${dec}`);
     // Pixels are not square, but no source is farther from the centre than their mean side.
     const [x, y, z] = centreOf(24, Number(_healpix_29 >> 10n));
     const [a, b, c] = direction(ra, dec);

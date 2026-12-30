@@ -5,13 +5,16 @@ export class MapPage {
   readonly page: Page;
   readonly sky: Locator;
   readonly slider: Locator;
-  readonly card: Locator;
+  /** The setting on the screen, and what the last click found. */
+  readonly value: Locator;
+  readonly found: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.sky = page.locator("#sky");
     this.slider = page.getByRole("slider");
-    this.card = page.locator("#card");
+    this.value = page.locator("#value");
+    this.found = page.locator("#found");
   }
 
   async open(): Promise<void> {
@@ -24,6 +27,13 @@ export class MapPage {
     await expect(this.page.locator("body")).toHaveClass(/ready/);
   }
 
+  /** Changes the view, and waits until it is the one on the screen. */
+  async show(view: "Journey" | "Science"): Promise<void> {
+    await this.page.getByRole("button", { name: view, exact: true }).click();
+    const body = expect(this.page.locator("body"));
+    await (view === "Science" ? body : body.not).toHaveClass(/science/);
+  }
+
   /** Flies to a place of the list. */
   async visit(place: string): Promise<void> {
     await this.page.getByRole("button", { name: place }).click();
@@ -33,13 +43,37 @@ export class MapPage {
   /** Waits until a place is at the centre of the screen. */
   async arriveAt(place: string): Promise<void> {
     const label = this.page.locator("#labels span", { hasText: place });
-    const { width, height } = this.page.viewportSize()!;
-    const centre = `translate\\(${width / 2}(\\.\\d+)?px, ${height / 2}(\\.\\d+)?px\\)`;
-    await expect(label).toHaveAttribute("style", new RegExp(centre));
+    const { width, height } = await this.size();
+    await expect.poll(async () => {
+      const [x, y] = (await label.getAttribute("style"))!.match(/-?[\d.]+(?=px)/g)!.map(Number);
+      return Math.hypot(x - width / 2, y - height / 2);
+    }).toBeLessThan(1);
+  }
+
+  /** Of the map, without the panel. */
+  async size(): Promise<{ width: number; height: number }> {
+    return (await this.sky.boundingBox())!;
+  }
+
+  /** The middle of the map, from the corner of the page. */
+  async middle(): Promise<[x: number, y: number]> {
+    const { x, y, width, height } = (await this.sky.boundingBox())!;
+    return [x + width / 2, y + height / 2];
   }
 
   async slideTo(layer: number): Promise<void> {
     await this.slider.fill(String(layer));
+  }
+
+  /** The middle of a bar of the chart, which is also the slider. */
+  async bar(step: number, steps: number): Promise<[x: number, y: number]> {
+    const { x, y, width, height } = (await this.slider.boundingBox())!;
+    return [x + ((step + 0.5) * width) / steps, y + height / 2];
+  }
+
+  /** What the panel says under a name, for the last click. */
+  fact(name: string): Locator {
+    return this.found.locator("dl div", { hasText: name }).locator("dd");
   }
 
   async clickSky(x: number, y: number): Promise<void> {
@@ -54,11 +88,11 @@ export class MapPage {
   }
 
   async drag(x: number, y: number, steps: number): Promise<void> {
-    const { width, height } = this.page.viewportSize()!;
-    await this.page.mouse.move(width / 2, height / 2);
+    const [left, top] = await this.middle();
+    await this.page.mouse.move(left, top);
     await this.page.mouse.down();
     for (let i = 1; i <= steps; i++) {
-      await this.page.mouse.move(width / 2 + (x * i) / steps, height / 2 + (y * i) / steps);
+      await this.page.mouse.move(left + (x * i) / steps, top + (y * i) / steps);
       await this.page.waitForTimeout(12);
     }
     await this.page.mouse.up();

@@ -10,40 +10,83 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <canvas id="sky" tabindex="0" aria-label="Map of the sky. Arrows move it, plus and minus zoom, zero shows the whole sky, Enter reads its centre."></canvas>
-    <div id="labels" aria-hidden="true"></div>
-    <p id="message" role="status">Loading the sky</p>
+    <aside id="panel">
+      <header>
+        <h1>Pocket Galaxy</h1>
+        <p id="sources">Gaia DR4</p>
+      </header>
+      <div class="tabs" role="group" aria-label="View">
+        <button data-picture="journey" aria-pressed="true">Journey</button>
+        <button data-picture="science" aria-pressed="false">Science</button>
+      </div>
 
-    <header>
-      <h1>Pocket Galaxy</h1>
-      <p>Move away from the Sun, and the sources of Gaia DR4 appear layer by layer.</p>
-    </header>
+      <section>
+        <div class="pair" role="group" aria-label="Quantity" data-picture="science" hidden>
+          <button data-quantity="limit" aria-pressed="true">Limit magnitude</button>
+          <button data-quantity="share" aria-pressed="false">Share known</button>
+        </div>
+        <h2 id="name"></h2>
+        <p class="setting"><strong id="value"></strong> <span id="note"></span></p>
+        <div id="chart">
+          <input id="slider" type="range" min="0">
+          <div class="plot" aria-hidden="true"></div>
+          <div class="axis" aria-hidden="true"></div>
+        </div>
+        <p id="total"></p>
+        <div class="legend" data-picture="science" hidden>
+          <div id="ramp"><i id="ramp-mark" hidden></i></div>
+          <div id="limit-ticks" class="axis" data-quantity="limit"></div>
+          <div id="share-ticks" class="axis" data-quantity="share" hidden></div>
+          <ul id="asides"></ul>
+          <p data-quantity="limit">A bright limit usually comes from distant sources, not from poor measurements.</p>
+        </div>
+      </section>
 
-    <aside id="card" aria-live="polite" hidden>
-      <h2 id="card-title"></h2>
-      <div id="card-text"></div>
-    </aside>
+      <section id="found">
+        <p id="found-none">Click the map to read a pixel.</p>
+        <div id="found-some" hidden>
+          <div class="head">
+            <div aria-live="polite">
+              <h2 id="found-name"></h2>
+              <strong id="found-value"></strong>
+            </div>
+            <button id="close" class="icon" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+          </div>
+          <dl id="found-facts"></dl>
+          <p id="found-note"></p>
+        </div>
+      </section>
 
-    <nav aria-label="Zoom">
-      <button id="closer" aria-label="Zoom in">+</button>
-      <button id="farther" aria-label="Zoom out">−</button>
-    </nav>
+      <section>
+        <h2>Places</h2>
+        <ul id="places"></ul>
+      </section>
 
-    <main>
-      <label for="limit" id="limit-text"></label>
-      <input id="limit" type="range" min="0" max="15" step="1">
-      <div class="row">
-        <div id="places"><button id="home">Whole sky</button></div>
+      <footer>
         <details>
           <summary>About this map</summary>
-          <div>
-            <p>Each point is a pixel of the sky. It is brighter where Gaia saw more sources, and it takes their mean colour, exaggerated to be visible. The brightness adapts to what is on the screen, like a camera.</p>
-            <p>A distance is used only when it is known to about 10% or better. Near and bright sources pass this test more often, so the map does not show the density of the Galaxy.</p>
-            <p>Data: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-nc/3.0/igo/">CC BY-NC 3.0 IGO</a>. This work has made use of data from the European Space Agency (ESA) mission <a href="https://www.cosmos.esa.int/gaia">Gaia</a>, processed by the Gaia Data Processing and Analysis Consortium (<a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">DPAC</a>). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.</p>
-            <p><a href="https://github.com/Dhexia/pocket-galaxy">Code and method</a></p>
-          </div>
+          <p data-picture="journey">Each point is a pixel of the sky. It is brighter where Gaia saw more sources, and it takes their mean colour, exaggerated to be visible. The brightness adapts to what is on the screen, like a camera.</p>
+          <p data-picture="journey">A distance is used only when it is known to about 10% or better. Near and bright sources pass this test more often, so the map does not show the density of the Galaxy.</p>
+          <p data-picture="science" hidden>Sources are sorted into 18 slices of magnitude, one bar each. The limit is where the share of known distances first falls below one half, on a straight line between the centres of two slices. A slice with fewer than 20 sources takes the share of a wider pixel.</p>
+          <p data-picture="science" hidden>A distance is known when its parallax is more than ten times its error, when its measurement is not flagged as unreliable, and when its bias is published.</p>
+          <p>This work has made use of data from the European Space Agency (ESA) mission <a href="https://www.cosmos.esa.int/gaia">Gaia</a>, processed by the Gaia Data Processing and Analysis Consortium (<a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">DPAC</a>). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.</p>
         </details>
-      </div>
+        <p>Data: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-nc/3.0/igo/">CC BY-NC 3.0 IGO</a></p>
+        <p><a href="https://github.com/Dhexia/pocket-galaxy">Code and method</a></p>
+      </footer>
+    </aside>
+
+    <main id="stage">
+      <canvas id="sky" tabindex="0" aria-label="Map of the sky. Arrows move it, plus and minus zoom, zero shows the whole sky, Enter reads its centre."></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <div id="pin" hidden></div>
+      <p id="message" role="status">Loading the sky</p>
+      <p id="position" aria-hidden="true"></p>
+      <nav aria-label="Zoom">
+        <button id="closer" class="icon" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <button id="farther" class="icon" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+        <button id="home" class="icon" aria-label="Whole sky"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6.5" ry="3.5"/></svg></button>
+      </nav>
     </main>
   </body>
 </html>
