@@ -228,6 +228,20 @@ def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_pat
     assert not list((tmp_path / "again/catalogue").rglob("*.parquet"))
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        "5.0, 'nan'::DOUBLE, -0.04, false, 12.0",  # above 10 for DuckDB, so a known distance
+        "5.0, 50.0, -0.04, false, NULL",  # would join the brightest sources
+    ],
+)
+def test_a_value_that_would_be_miscounted_is_refused(tmp_path: Path, values: str) -> None:
+    source = write_sources(tmp_path, f"({start(PARTITIONS[0])}, 0, {values}, 1.0)")
+
+    with pytest.raises(ValueError, match="1 with a value that cannot be counted"):
+        build(source, tmp_path / "work", tmp_path / "site")
+
+
 @pytest.fixture
 def published(sky: str) -> list[int]:
     """What LSDB would publish for this sky: the sources of each pixel of level 8."""

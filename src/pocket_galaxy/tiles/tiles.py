@@ -6,7 +6,6 @@ import duckdb
 
 from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import (
-    TILE_COLUMNS,
     Pixel,
     fetch_partition,
     read_partitions,
@@ -33,7 +32,7 @@ def count_partition(source: str, pixel: Pixel, work: Path) -> None:
     targets = {name: work / name / pixel.partition for name in (*LEVELS, "bright")}
     if all(target.exists() for target in targets.values()):
         return
-    copy = fetch_partition(source, pixel, TILE_COLUMNS, work / "catalogue")
+    copy = fetch_partition(source, pixel, work / "catalogue")
     with connect() as db:
         for name, target in targets.items():
             finest = {"level": LEVELS[name][-1]} if name in LEVELS else {}

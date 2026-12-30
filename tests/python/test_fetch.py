@@ -4,6 +4,7 @@ import duckdb
 import pytest
 
 from pocket_galaxy.fetch import (
+    TILE_COLUMNS,
     Pixel,
     check_partition,
     fetch_partition,
@@ -87,14 +88,14 @@ def test_unknown_region_is_refused() -> None:
         region_pixel("C0")
 
 
-def test_fetch_keeps_the_order_and_the_columns_asked(tmp_path: Path) -> None:
+def test_fetch_keeps_the_order_and_the_columns_of_the_tiles(tmp_path: Path) -> None:
     source = write_partition(tmp_path / "lsdb", START, START + 5, START + 5, START + 9)
 
-    file = fetch_partition(source, Pixel(2, 1), ("_healpix_29", "parallax"), tmp_path / "copy")
+    file = fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
 
     assert file == tmp_path / "copy" / Pixel(2, 1).partition
     copy = duckdb.read_parquet(str(file), hive_partitioning=False)
-    assert copy.columns == ["_healpix_29", "parallax"]
+    assert copy.columns == [*TILE_COLUMNS]
     assert [row[0] - START for row in copy.fetchall()] == [0, 5, 5, 9]
 
 
@@ -111,7 +112,7 @@ def test_wrong_partition_is_refused(
     source = write_partition(tmp_path / "lsdb", *positions)
 
     with pytest.raises(ValueError, match=rf"Npix=1\.parquet.*{message}"):
-        fetch_partition(source, Pixel(2, 1), ("_healpix_29",), tmp_path / "copy")
+        fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
 
     assert not (tmp_path / "copy" / Pixel(2, 1).partition).exists()
 
@@ -125,11 +126,11 @@ def test_missing_row_is_refused(tmp_path: Path) -> None:
 
 def test_second_run_reads_nothing(tmp_path: Path) -> None:
     source = write_partition(tmp_path / "lsdb", START)
-    first = fetch_partition(source, Pixel(2, 1), ("_healpix_29",), tmp_path / "copy")
+    first = fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
     written = first.stat().st_mtime_ns
     (tmp_path / "lsdb" / Pixel(2, 1).partition).unlink()
 
-    second = fetch_partition(source, Pixel(2, 1), ("_healpix_29",), tmp_path / "copy")
+    second = fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
 
     assert second.stat().st_mtime_ns == written
 
@@ -149,6 +150,6 @@ def test_interrupted_run_starts_the_partition_again(tmp_path: Path) -> None:
     target.parent.mkdir(parents=True)
     target.with_suffix(".tmp").write_bytes(b"PAR1 cut")
 
-    fetch_partition(source, Pixel(2, 1), ("_healpix_29",), tmp_path / "copy")
+    fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
 
     assert list(target.parent.iterdir()) == [target]
