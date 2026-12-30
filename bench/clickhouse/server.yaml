@@ -1,0 +1,5 @@
+# 80 % of the limit of the container, like DuckDB. With a ratio of 0.8 and a limit of 2 GB, this version
+# took 72 %.
+max_server_memory_usage:
+  "@from_env": SERVER_MEMORY
+max_server_memory_usage_to_ram_ratio: 1

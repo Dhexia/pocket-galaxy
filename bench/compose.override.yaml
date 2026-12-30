@@ -1,0 +1,6 @@
+# For a laptop or a small server, never loaded for a measurement: Docker refuses more cores than it has.
+services:
+  clickhouse:
+    cpus: 4
+  postgres:
+    cpus: 4
