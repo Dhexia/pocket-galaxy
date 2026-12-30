@@ -16,18 +16,19 @@ test("a click gives the counts that the build wrote in the tile", async ({ page 
   for (const line of COUNTS) await expect(map.card).toContainText(line);
 });
 
-test("the slider reads no file", async ({ page }) => {
+test("the slider reads no tile", async ({ page }) => {
   const map = new MapPage(page);
+  // The first image of the whole sky holds all the tiles that this screen needs.
   await map.open();
-  await map.visit("Pleiades");
-  await page.waitForLoadState("networkidle");
-  const files = countFiles(page);
+  const tiles = countFiles(page, /journey\//);
 
   for (const layer of [0, 7, 14]) await map.slideTo(layer);
 
   await expect(page.locator("#limit-text")).toHaveText("All the sources with a known distance");
   await page.waitForTimeout(500);
-  expect(files()).toBe(0);
+  expect(tiles()).toBe(0);
+  await map.visit("Pleiades");
+  await expect.poll(tiles).toBeGreaterThan(0);
 });
 
 test("a visitor without a pointer can go to a place and read it", async ({ page }) => {
