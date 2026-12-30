@@ -1,9 +1,10 @@
 """The rows that the three engines load: one Parquet file per partition of LSDB."""
 
+import sys
 from pathlib import Path
 
 from pocket_galaxy.database import connect
-from pocket_galaxy.fetch import Pixel, read_partitions, region_pixel
+from pocket_galaxy.fetch import LSDB, Pixel, read_partitions, region_pixel
 
 FOLDER = Path(__file__).parent
 
@@ -51,3 +52,8 @@ def random_sources(files: list[Path], count: int) -> list[int]:
             {"files": [str(file) for file in files], "count": count},
         )
         return [source_id for (source_id,) in drawn.fetchall()]
+
+
+if __name__ == "__main__":
+    target, *names = sys.argv[1:]
+    prepare_regions(LSDB, names, Path(target))
