@@ -3,7 +3,7 @@ import { Journey } from "./journey.ts";
 import { still } from "./motion.ts";
 import { Reader } from "./reader.ts";
 import { Science } from "./science.ts";
-import { lookAt, resized, wholeSky, zoomed, type View } from "./view.ts";
+import { lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } from "./view.ts";
 
 export interface Manifest {
   readonly sources: number;
@@ -34,11 +34,13 @@ export type PictureName = "journey" | "science";
 interface Flight {
   readonly from: View;
   readonly to: View;
+  readonly way: Way;
   readonly start: number;
   readonly duration: number;
 }
 
-const FLIGHT = 1800;
+// Milliseconds for a unit of length of the way, then the shortest and the longest flight.
+const [PACE, SHORTEST, LONGEST] = [430, 700, 2800];
 const MAX_RATIO = 2;
 
 /** The map of the sky: where it looks, and the moves from one view to the next. */
@@ -110,9 +112,11 @@ export class SkyMap {
     this.#redraw();
   }
 
-  fly(to: View, duration = FLIGHT): void {
+  fly(to: View, duration?: number): void {
     if (still.matches) return this.show(to);
-    this.#flight = { from: this.#view, to, start: performance.now(), duration };
+    const way = wayBetween(this.#view, to);
+    duration ??= Math.max(SHORTEST, Math.min(LONGEST, PACE * way.length));
+    this.#flight = { from: this.#view, to, way, start: performance.now(), duration };
     this.#redraw();
   }
 
@@ -143,7 +147,10 @@ export class SkyMap {
     const fit = (view: View): View =>
       view.scale > 0 ? resized(view, width, height) : wholeSky(width, height);
     this.#view = fit(this.#view);
-    if (this.#flight) this.#flight = { ...this.#flight, from: fit(this.#flight.from), to: fit(this.#flight.to) };
+    if (this.#flight) {
+      const [from, to] = [fit(this.#flight.from), fit(this.#flight.to)];
+      this.#flight = { ...this.#flight, from, to, way: wayBetween(from, to) };
+    }
     // A new size empties the canvas: without this, the screen would blink.
     this.#frame(performance.now());
   }
@@ -182,21 +189,9 @@ export class SkyMap {
   /** Moves along the flight. True when it has to go on at the next frame. */
   #advance(now: number): boolean {
     if (!this.#flight) return false;
-    const { from, to, start, duration } = this.#flight;
+    const { way, start, duration } = this.#flight;
     const time = Math.max(0, Math.min(1, (now - start) / duration));
-    const part = time < 0.5 ? 4 * time ** 3 : 1 - (2 - 2 * time) ** 3 / 2;
-    const scale = from.scale * (to.scale / from.scale) ** part;
-    // The centre moves on the sky in proportion to what the screen shows.
-    const zooms = Math.abs(to.scale / from.scale - 1) > 1e-6;
-    const way = zooms ? (1 / scale - 1 / from.scale) / (1 / to.scale - 1 / from.scale) : part;
-    const angle = to.longitude - from.longitude;
-    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
-    this.#view = {
-      ...to,
-      scale,
-      longitude: from.longitude + turn * way,
-      latitude: from.latitude + (to.latitude - from.latitude) * way,
-    };
+    this.#view = way.at(time * time * (3 - 2 * time));
     if (time === 1) this.#flight = null;
     return true;
   }
