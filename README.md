@@ -19,8 +19,8 @@ databases come next.
 
 | Journey | Science |
 |---|---|
-| ![Sources closer than 200 parsecs around the Pleiades, on a black sky](docs/journey.jpg) | ![The same field, where each pixel has the colour of its limit magnitude](docs/science.jpg) |
-| Move away from the Sun: the sources appear layer by layer. | How faint a source can be before its distance is lost. |
+| ![The two billion sources on a black sky: the Milky Way with its dust, and the Magellanic Clouds](docs/journey.jpg) | ![The same sky, where each pixel has the colour of its limit magnitude, from yellow in the Galactic bulge to violet](docs/science.jpg) |
+| Move away from the Sun: the sources appear layer by layer. Here, all of them. | How faint a source can be before its distance is lost. |
 
 ## The pipeline
 
