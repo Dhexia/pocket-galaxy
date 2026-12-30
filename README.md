@@ -45,8 +45,8 @@ ready-made tiles (188 MB) and writes the page in `web/dist`. `make check` runs t
 
 An ad hoc filter needs an engine. The benchmark compares two column stores, DuckDB and ClickHouse, with a row store,
 PostgreSQL, on the same rows in the same sort order. It varies the columns scanned, the clustering of the rows, and the
-memory against the working set: 2, 8 and 32 GB, with a cold and a warm cache. The predictions were written before any
-measurement, and each can be false.
+memory against the working set: 2, 8 and 32 GB, with a cold and a warm cache. It also runs up to 16 clients at once. The
+predictions were written before any engine was measured, and each can be false.
 
 <details>
 <summary><b>More detail: what the data show, and the limits</b></summary>
