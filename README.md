@@ -8,7 +8,7 @@ which queries a pre-aggregate can serve, and will measure what the others cost i
 
 ![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 748 MB of partial aggregates, 188 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
 
-| Journey | Science |
+| Journey | Known distances |
 |---|---|
 | ![The two billion sources on a black sky: the Milky Way with its dust, and the Magellanic Clouds](docs/journey.jpg) | ![The same sky, where each pixel has the colour of its limit magnitude, from yellow in the Galactic bulge to violet](docs/science.jpg) |
 | Move away from the Sun: the sources appear layer by layer. Here, all of them. | How faint a source can be before its distance is lost. |
