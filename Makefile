@@ -1,9 +1,11 @@
-.PHONY: check check-python check-web check-browser fetch build build-1gb verify serve measure-map pictures sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
 SOURCE = data/lsdb/
 REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010/sector_001/GaiaSource_0010_001_001.parquet
+# The tiles of the full sky, attached to a release.
+TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.1.0/tiles.tar
 # The part of the browser checks to run, for the machines of the CI.
 SHARD = 1/1
 
@@ -47,6 +49,25 @@ verify:
 # The map, with the tiles written by make build.
 serve: node_modules/.package-lock.json
 	npm run dev
+
+# The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.
+archive:
+	COPYFILE_DISABLE=1 tar --no-xattrs --numeric-owner -cf data/tiles.tar \
+		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json science
+	shasum -a 256 data/tiles.tar > web/tiles.sha256
+
+data/tiles.tar:
+	mkdir -p data
+	curl --fail --location --output $@.tmp $(TILES)
+	mv $@.tmp $@
+
+# The site as it goes online, in web/dist: the page with the tiles of the release, not those of make build.
+site: data/tiles.tar node_modules/.package-lock.json
+	shasum -a 256 --check web/tiles.sha256
+	rm -rf data/release
+	mkdir data/release
+	tar -xf data/tiles.tar -C data/release
+	SITE=$(CURDIR)/data/release npm run build
 
 # Frames and weight of the map, on the tiles written by make build. Needs a graphics card and an idle machine.
 measure-map: node_modules/.package-lock.json
