@@ -22,18 +22,23 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "BLE", "ERA", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "bench"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
-pythonpath = ["tests/generate"]
+pythonpath = [".", "tests/generate"]
+markers = ["engines: needs the servers of make check-engines"]
+addopts = ["--strict-markers", "-m", "not engines"]
 
 [dependency-groups]
 # Only the Hertzsprung-Russell diagram needs it: the map is built without it.
 figures = ["matplotlib>=3.11.2"]
 dev = [
     { include-group = "figures" },
+    { include-group = "bench" },
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+# Only the measurements talk to the two servers.
+bench = ["clickhouse-connect>=1.14.0", "psycopg[binary]>=3.3.11"]

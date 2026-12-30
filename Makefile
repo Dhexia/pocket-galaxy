@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -8,6 +8,9 @@ REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010
 TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.1.0/tiles.tar
 # The part of the browser checks to run, for the machines of the CI.
 SHARD = 1/1
+# Apart from the servers of the measurements, whose volumes hold hours of loading.
+ENGINES = docker compose --project-name pocket-galaxy-check --profile '*' \
+	--file bench/compose.yaml --file bench/compose.override.yaml
 
 check: check-python check-web check-browser
 
@@ -25,6 +28,17 @@ check-browser: node_modules/.package-lock.json
 	uv run --locked python tests/generate/map_site.py
 	npm run chromium
 	SITE=$(CURDIR)/data/test-site npm run test:browser -- --shard=$(SHARD)
+
+# The three engines must give the same answers: on a small catalogue, then on the real sources around the
+# three positions of Q1 (230 MB to download). Needs Docker.
+check-engines: COMMAND = pytest -m engines
+compare-engines: COMMAND = python -m bench.compare data/bench/rows 0010 31301 7003002
+check-engines compare-engines: export MEMORY = 2000000000
+check-engines compare-engines: export CLICKHOUSE_PORT = 18123
+check-engines compare-engines: export POSTGRES_PORT = 15432
+check-engines compare-engines:
+	$(ENGINES) up --wait
+	uv run --locked $(COMMAND); status=$$?; $(ENGINES) down --volumes; exit $$status
 
 node_modules/.package-lock.json: package-lock.json
 	npm ci

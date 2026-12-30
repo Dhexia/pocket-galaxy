@@ -1,0 +1,58 @@
+# The servers of the measurements. MEMORY is the limit of each container, in bytes.
+x-engine: &engine
+  cpus: 8
+  mem_limit: ${MEMORY:?the memory limit, in bytes}
+  # The same value for memory and swap: no swap.
+  memswap_limit: ${MEMORY}
+
+services:
+  clickhouse:
+    <<: *engine
+    profiles: [clickhouse]
+    image: clickhouse/clickhouse-server:26.8.73.10@sha256:561b5a6c558dd63670dfcba1bdc4d5994400676fe042231004d1f113f7715272
+    environment:
+      # Without it, the default user has no access from outside the container.
+      CLICKHOUSE_SKIP_USER_SETUP: 1
+      MEMORY: ${MEMORY}
+    entrypoint: [sh, -c]
+    command: ["SERVER_MEMORY=$$((MEMORY * 8 / 10)) exec /entrypoint.sh"]
+    ulimits:
+      nofile: 262144
+    ports: ["127.0.0.1:${CLICKHOUSE_PORT:-8123}:8123"]
+    volumes:
+      - ./clickhouse/server.yaml:/etc/clickhouse-server/config.d/bench.yaml:ro
+      - ./clickhouse/users.yaml:/etc/clickhouse-server/users.d/bench.yaml:ro
+      - clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: [CMD, clickhouse-client, --query, SELECT 1]
+      interval: 2s
+      retries: 30
+
+  postgres:
+    <<: *engine
+    profiles: [postgres]
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    environment:
+      MEMORY: ${MEMORY}
+      # No password: the port is only open to this machine.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    entrypoint: [sh, -c]
+    command:
+      - >-
+        exec docker-entrypoint.sh postgres -c config_file=/etc/postgresql/postgresql.conf
+        -c shared_buffers=$$((MEMORY / 4))B -c work_mem=$$((MEMORY / 64))B
+    # The parallel workers exchange their rows there. It counts in the memory limit.
+    shm_size: ${MEMORY}
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes:
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # By TCP: while the image creates the database, it only answers on its local socket.
+      test: [CMD, pg_isready, --host, 127.0.0.1, --username, postgres]
+      interval: 2s
+      retries: 30
+
+volumes:
+  clickhouse:
+  postgres:

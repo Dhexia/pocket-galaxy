@@ -1,0 +1,5 @@
+profiles:
+  default:
+    max_threads: 8
+    # It remembers which rows passed a filter: the second run would not measure the engine.
+    use_query_condition_cache: 0

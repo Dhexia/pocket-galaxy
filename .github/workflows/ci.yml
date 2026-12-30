@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         # Without a graphics card, the browser checks take most of the time: two machines share them.
-        part: [check-python check-web, check-browser SHARD=1/2, check-browser SHARD=2/2]
+        part: [check-python check-web, check-browser SHARD=1/2, check-browser SHARD=2/2, check-engines]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
