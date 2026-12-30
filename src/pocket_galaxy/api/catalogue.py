@@ -1,6 +1,7 @@
 """The sources of a folder of Parquet files, read by DuckDB within fixed limits."""
 
 from pathlib import Path
+from threading import Timer
 from typing import Any, NamedTuple
 
 import duckdb
@@ -12,6 +13,8 @@ SQL = Path(__file__).parent
 # For all the requests together.
 MEMORY = "1GB"
 THREADS = 4
+# In seconds. A forgotten query must not keep the turn of the others.
+LONGEST = 30
 
 
 class Cone(NamedTuple):
@@ -29,7 +32,8 @@ class Comparison(NamedTuple):
 
 
 class Catalogue:
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, longest: float = LONGEST) -> None:
+        self.longest = longest
         self._db = duckdb.connect(config={"memory_limit": MEMORY, "threads": THREADS})
         # The queries come from outside: they read this folder, and nothing else.
         self._db.execute("SET allowed_directories = $folders", {"folders": [str(folder)]})
@@ -40,9 +44,14 @@ class Catalogue:
 
     def rows(self, query: str, values: dict[str, Any]) -> list[dict[str, Any]]:
         with self._db.cursor() as cursor:
-            cursor.execute(query, values)
-            names = [name for name, *_ in cursor.description or []]
-            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+            alarm = Timer(self.longest, cursor.interrupt)
+            alarm.start()
+            try:
+                cursor.execute(query, values)
+                names = [name for name, *_ in cursor.description or []]
+                return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+            finally:
+                alarm.cancel()
 
     def source(self, source_id: int) -> dict[str, Any] | None:
         query = (SQL / "brightest.sql").read_text().format(condition="sources.source_id = $source")

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -50,7 +51,7 @@ def rows(places: list[tuple[int, Position]], tmp_path_factory: pytest.TempPathFa
 
 @pytest.fixture
 def client(rows: Path) -> TestClient:
-    return TestClient(create_app(rows))
+    return TestClient(create_app(Catalogue(rows)))
 
 
 def test_gives_a_source_with_its_known_distance(client: TestClient) -> None:
@@ -123,6 +124,8 @@ def test_a_cone_holds_the_sources_within_its_radius(
         {"where": "pmra=1"},
         {"where": "pmra>1 OR true"},
         {"where": "pmra>(SELECT 1)"},
+        {"where": f"pmra<{10**50}"},
+        {"were": "pmra>1"},
         {"ra": 10, "dec": 10},
         {"ra": 10, "dec": 91, "radius": 1},
         {"ra": 10, "dec": 10, "radius": 90},
@@ -136,17 +139,52 @@ def test_refuses_what_is_not_a_filter(
 
 
 def test_refuses_a_request_beyond_the_limit(rows: Path) -> None:
-    answer = TestClient(create_app(rows, at_once=0)).get("/sources")
+    answer = TestClient(create_app(Catalogue(rows), at_once=0)).get("/sources")
 
     assert answer.status_code == 503
     assert answer.headers["Retry-After"] == "1"
 
 
 def test_every_request_gives_its_turn_back(rows: Path) -> None:
-    client = TestClient(create_app(rows, at_once=1))
+    client = TestClient(create_app(Catalogue(rows), at_once=1))
 
     paths = ("/sources/1", "/sources?where=pmra", "/sources?limit=1", "/sources?limit=1")
     assert [client.get(path).status_code for path in paths] == [404, 422, 200, 200]
+
+
+class SlowCatalogue(Catalogue):
+    def source(self, source_id: int) -> dict[str, Any] | None:
+        return self.rows("SELECT count(*) FROM range(1000000000000) WHERE range % 7 = 3", {})[0]
+
+
+def test_a_query_that_lasts_too_long_is_stopped(rows: Path) -> None:
+    client = TestClient(create_app(SlowCatalogue(rows, longest=0.1), at_once=1))
+
+    assert client.get("/sources/1").status_code == 504
+    # It gave its turn back, and the database still answers.
+    assert client.get("/sources?limit=1").status_code == 200
+
+
+def test_the_documentation_is_complete(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()
+
+    for path, codes in (
+        ("/sources", {"200", "422"}),
+        ("/sources/{source_id}", {"200", "404", "422"}),
+    ):
+        operation = schema["paths"][path]["get"]
+        assert operation["description"]
+        assert set(operation["responses"]) == codes | {"503", "504"}
+        assert all(parameter["description"] for parameter in operation["parameters"])
+    # As a number, the page of the documentation would round it before it asks.
+    [source_id] = schema["paths"]["/sources/{source_id}"]["get"]["parameters"]
+    assert source_id["schema"]["type"] == "string"
+    fields = schema["components"]["schemas"]["Source"]["properties"]
+    assert [name for name, field in fields.items() if "description" not in field] == []
+
+
+def test_the_address_alone_leads_to_the_documentation(client: TestClient) -> None:
+    assert client.get("/").url.path == "/docs"
 
 
 def test_a_query_reads_nothing_outside_its_folder(rows: Path) -> None:
@@ -160,4 +198,4 @@ def test_a_query_reads_nothing_outside_its_folder(rows: Path) -> None:
 
 def test_an_empty_folder_is_refused_at_once(tmp_path: Path) -> None:
     with pytest.raises(duckdb.IOException):
-        create_app(tmp_path)
+        Catalogue(tmp_path)
