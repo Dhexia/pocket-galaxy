@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { LAYERS, PIXELS, readColumns, runningTotals } from "../src/tiles.ts";
+import { LAYERS, PIXELS, readColumns, runningTotals } from "../../../web/src/tiles.ts";
 
 // Built by `make build` from the partition of region 0010, which is a sixteenth of this tile.
-const TILE = new URL("../../tests/data/journey-6-0.parquet", import.meta.url);
+const TILE = new URL("../../data/journey-6-0.parquet", import.meta.url);
 
 test("the last running total of a real tile holds every source", async () => {
   const columns = await readColumns(new Uint8Array(readFileSync(TILE)).buffer);

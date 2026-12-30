@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { centreOf, direction, pixelAt } from "../src/healpix.ts";
-import { directionAt, hold, levelFor, lookAt, placeOf, tilesInView, wholeSky } from "../src/view.ts";
+import { centreOf, direction, pixelAt } from "../../../web/src/healpix.ts";
+import { directionAt, hold, levelFor, lookAt, placeOf, tilesInView, wholeSky } from "../../../web/src/view.ts";
 
 const PLEIADES = direction(56.75, 24.12);
 const sky = wholeSky(1600, 1000);

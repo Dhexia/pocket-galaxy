@@ -13,13 +13,13 @@ check-python:
 	uv run --locked mypy
 	uv run --locked pytest
 
-check-web: web/node_modules/.package-lock.json
-	npm --prefix web run types
-	npm --prefix web test
-	npm --prefix web run build
+check-web: node_modules/.package-lock.json
+	npm run types
+	npm run test:unit
+	npm run build
 
-web/node_modules/.package-lock.json: web/package-lock.json
-	npm --prefix web ci
+node_modules/.package-lock.json: package-lock.json
+	npm ci
 
 fetch:
 	uv run --locked python -m pocket_galaxy.fetch data/lsdb $(REGIONS)
@@ -28,8 +28,8 @@ build:
 	uv run --locked python -m pocket_galaxy.tiles $(SOURCE) data/build data/site
 
 # The map, with the tiles written by make build.
-serve: web/node_modules/.package-lock.json
-	npm --prefix web run dev
+serve: node_modules/.package-lock.json
+	npm run dev
 
 sizes:
 	uv run --locked python -m pocket_galaxy.sizes docs/column_sizes.csv

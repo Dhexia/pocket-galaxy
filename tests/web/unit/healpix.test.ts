@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { parquetReadObjects } from "hyparquet";
 import { decompressZstd } from "hyparquet-compressors";
 
-import { centreOf, direction, pixelAt } from "../src/healpix.ts";
+import { centreOf, direction, pixelAt } from "../../../web/src/healpix.ts";
 
-const SKY = new URL("../../tests/data/sky.parquet", import.meta.url);
+const SKY = new URL("../../data/sky.parquet", import.meta.url);
 
 test("real sources fall in the pixel given by the catalogue, at every level", async () => {
   const sources = await parquetReadObjects({

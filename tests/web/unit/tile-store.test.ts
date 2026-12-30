@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { TileStore } from "../src/tile-store.ts";
+import { TileStore } from "../../../web/src/tile-store.ts";
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 const loaded = { samples: new Float32Array(1) };

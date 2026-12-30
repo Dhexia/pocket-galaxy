@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Atlas } from "../src/atlas.ts";
+import { Atlas } from "../../../web/src/atlas.ts";
 
 test("a full atlas gives up the tile that was seen the longest ago", () => {
   const atlas = new Atlas(3);
