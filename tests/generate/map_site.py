@@ -22,10 +22,10 @@ SITE = Path("data/test-site")
 LIMITS = Path("data/test-limits.parquet")
 
 # Three sources have a known distance: 50, 150 and 1,000 pc. They are among the four brightest of
-# their pixel, more or less. The nearest is the only one brighter than magnitude 14, so the map draws
-# it as a point from close by. The 10,000 brightest of all are in a corner.
+# their pixel, more or less. The nearest is the only one brighter than magnitude 16.5, so the map
+# draws it as a point from close by. The 10,000 brightest of all are in a corner.
 MAGNITUDE = f"""
-    if(i < 12000, 9, if(i % 8 = 0, 12.9, 14)) + 0.4 * [0, 1, 3, 2, 4, 5, 6, 7][i % 8 + 1]
+    if(i < 12000, 9, if(i % 8 = 0, 15.1, 16.2)) + 0.4 * [0, 1, 3, 2, 4, 5, 6, 7][i % 8 + 1]
     + if(i % 8 = 0, 0.1, 2) * i / {8 * 4**8} + if(i % 8 = 0, 0.9, 1) * hash(i) % 1000 / 1000
 """
 SOURCES = f"""

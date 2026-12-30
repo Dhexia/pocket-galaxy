@@ -15,9 +15,11 @@ SQL = Path(__file__).parent
 LEVELS = {"journey": (6, 8, 10), "science": (6, 8)}
 # A tile holds 4 ** 6 pixels, so it is itself a pixel, six levels up.
 TILE_DEPTH = 6
-# The sources drawn one by one: a position is 0.4 arcsec wide, and a tile covers the same sky as one
-# of journey/10. The faintest is a bound of the slices, which count these sources too.
-POINTS = {"tile_level": 4, "level": 19, "faintest": 14}
+# The sources drawn one by one: a position is 0.4 arcsec wide, and a tile 1.8 degrees.
+POINTS = {"tile_level": 5, "level": 19}
+# A bound of the slices, which count these sources too. One magnitude more would pass the 1 GB of a
+# site on GitHub Pages.
+FAINTEST = 16.5
 
 
 def write_query(
@@ -36,7 +38,8 @@ def check_rules(work: Path) -> None:
     """Keep the queries next to the counts they make, and refuse the counts of other queries."""
     names = (*LEVELS, "bright", "points")
     counts = [(SQL / f"{name}_counts.sql").read_text() for name in names]
-    queries = "\n".join([f"-- Levels: {LEVELS}, points: {POINTS}", RULES, *counts])
+    limits = f"-- Levels: {LEVELS}, sources of level {POINTS['level']} up to G = {FAINTEST}"
+    queries = "\n".join([limits, RULES, *counts])
     record = work / "queries.sql"
     if not record.exists():
         work.mkdir(parents=True, exist_ok=True)
@@ -50,7 +53,7 @@ def count_partition(source: str, pixel: Pixel, work: Path) -> None:
     queries: dict[str, dict[str, object]] = {
         **{view: {"level": levels[-1]} for view, levels in LEVELS.items()},
         "bright": {},
-        "points": {"level": POINTS["level"], "faintest": POINTS["faintest"]},
+        "points": {"level": POINTS["level"], "faintest": FAINTEST},
     }
     targets = {name: work / name / pixel.partition for name in queries}
     if all(target.exists() for target in targets.values()):
@@ -90,11 +93,10 @@ def add_up(db: duckdb.DuckDBPyConnection, folder: Path, columns: str) -> list[in
 def write_points(db: duckdb.DuckDBPyConnection, counts: dict[Pixel, str], site: Path) -> None:
     """Write the sources drawn one by one, as many as the science tiles count."""
     folder = site / "points"
-    parameters: dict[str, object] = {name: POINTS[name] for name in ("level", "tile_level")}
-    write_tiles(db, "points", counts, POINTS["tile_level"], parameters, folder)
+    write_tiles(db, "points", counts, POINTS["tile_level"], {**POINTS}, folder)
     [(bounds,)] = db.sql("SELECT slice_bounds()").fetchall()
     slices = add_up(db, site / "science/6", "total_.*")
-    expected = sum(slices[: bounds.index(POINTS["faintest"]) + 1])
+    expected = sum(slices[: bounds.index(FAINTEST) + 1])
     [(found,)] = db.sql(f"SELECT count(*) FROM '{folder}/*.parquet'").fetchall()
     size = sum(file.stat().st_size for file in folder.glob("*.parquet"))
     print(f"points: {size} bytes, {found} sources")
@@ -110,7 +112,7 @@ def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> N
         "version": version("pocket-galaxy"),
         "sources": sources,
         "levels": LEVELS,
-        "points": POINTS,
+        "points": {**POINTS, "faintest": FAINTEST},
         "layer_bounds": layers,
         "slice_bounds": slices,
         "layer_sources": add_up(db, site / "journey/6", "sources_.*"),

@@ -203,7 +203,7 @@ def test_the_manifest_adds_up_the_sources_of_the_sky(sky: str, site: Path) -> No
     manifest = json.loads((site / "manifest.json").read_text())
 
     assert len(manifest["layer_sources"]) == 16
-    assert manifest["points"] == {"tile_level": 4, "level": 19, "faintest": 14}
+    assert manifest["points"] == {"tile_level": 5, "level": 19, "faintest": 16.5}
     assert sum(manifest["layer_sources"]) == manifest["sources"] == len(PARTITIONS) * SOURCES
     assert sum(manifest["layer_sources"][:15]) == sum(manifest["slice_known"])
     for last, bound in enumerate(manifest["slice_bounds"]):
@@ -233,7 +233,7 @@ def test_the_sources_that_the_map_draws_one_by_one(sky: str, site: Path) -> None
                     AND tentative_parallax_bias IS NOT NULL,
                 1000 / greatest(0.001, parallax - tentative_parallax_bias), NULL
             ) AS distance
-        FROM read_parquet('{sky}dataset/*/*/*.parquet') WHERE phot_g_mean_mag < 14
+        FROM read_parquet('{sky}dataset/*/*/*.parquet') WHERE phot_g_mean_mag < 16.5
         ORDER BY pixel
     """).fetchall()
     found = duckdb.execute(f"""
@@ -261,7 +261,7 @@ def test_a_source_is_in_the_tile_of_its_pixel_and_in_order(site: Path) -> None:
     for file in files:
         pixels = [pixel for (pixel,) in duckdb.execute(f"SELECT pixel FROM '{file}'").fetchall()]
         assert pixels == sorted(pixels)
-        assert {pixel // 4 ** (19 - 4) for pixel in pixels} <= {int(file.stem)}
+        assert {pixel // 4 ** (19 - 5) for pixel in pixels} <= {int(file.stem)}
 
 
 def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_path: Path) -> None:
