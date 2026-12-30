@@ -63,6 +63,7 @@ sizes:
 
 hr:
 	uv run --locked python -m pocket_galaxy.hr $(REGION_0010) data/hr
+	cp data/hr/physical.png docs/hr.png
 
 survey:
 	uv run --locked python -m pocket_galaxy.survey docs/survey

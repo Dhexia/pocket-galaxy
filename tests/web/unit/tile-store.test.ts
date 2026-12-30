@@ -49,6 +49,20 @@ test("a tile that lost its place is read again when it comes back", async () => 
   assert.deepEqual(reads, [3, 4, 3]);
 });
 
+test("a tile that arrives once out of view is forgotten, or a long visit would fill the memory", async () => {
+  const reads: number[] = [];
+  const { store, uploads } = makeStore(4, async (_, tile) => (reads.push(tile), loaded));
+  store.want([3], 0);
+  store.want([4], 0);
+  await settle();
+  for (const tile of [4, 3]) store.want([tile], 0);
+  await settle();
+  store.place(0);
+
+  assert.deepEqual(reads, [3, 4, 3]);
+  assert.deepEqual(uploads, [0]);
+});
+
 test("a tile outside the data is asked for once, and a failed one again later", async (t) => {
   t.mock.method(console, "warn", () => {});
   let calls = 0;

@@ -46,7 +46,7 @@ test("equal areas of sky cover equal areas of the screen", () => {
 
 test("a direction held by the pointer stays under it", () => {
   for (const view of [close, sky]) {
-    const held = directionAt(view, 700, 450);
+    const held = directionAt(view, 700, 450)!;
     const moved = hold({ ...view, scale: view.scale * 1.5 }, held, 760, 420);
     const [x, y] = placeOf(moved, held);
     assert.ok(Math.hypot(x - 760, y - 420) < 0.5, `${x} ${y}`);

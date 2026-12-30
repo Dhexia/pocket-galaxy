@@ -1,4 +1,18 @@
-import { defineConfig } from "vite";
+import { readFileSync } from "node:fs";
+import { defineConfig, type Plugin } from "vite";
+
+const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+/** Puts the licences of the libraries next to the page. The option of Vite leaves out those of the worker. */
+const licenses: Plugin = {
+  name: "licenses",
+  generateBundle() {
+    const packages: Record<string, { dev?: boolean }> = JSON.parse(read("package-lock.json")).packages;
+    const libraries = Object.keys(packages).filter((path) => path !== "" && !packages[path].dev);
+    const texts = libraries.map((path) => `${path.replace("node_modules/", "")}\n\n${read(`${path}/LICENSE`)}`);
+    this.emitFile({ type: "asset", fileName: "licenses.txt", source: texts.join("\n\n") });
+  },
+};
 
 export default defineConfig({
   // The site lives in a folder of github.io, so its links are relative.
@@ -8,4 +22,5 @@ export default defineConfig({
   // A missing tile must answer 404, not the page.
   appType: "mpa",
   worker: { format: "es" },
+  plugins: [licenses],
 });

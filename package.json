@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite web",
     "build": "vite build web",
-    "types": "tsc --project web",
+    "types": "tsc --project web && tsc --project tests/web",
     "chromium": "playwright install chromium --no-shell",
     "test:unit": "node --test tests/web/unit/*.test.ts",
     "test:browser": "playwright test --project=checks",
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
     "typescript": "7.1.2",
     "vite": "8.4.5"
   }

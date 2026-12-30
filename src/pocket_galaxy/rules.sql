@@ -10,10 +10,10 @@ CREATE TEMP MACRO is_known(parallax_over_error, unreliable_astrometry, bias) AS 
     false
 );
 
--- In parsecs. The floor of 0.001 mas is 1 Mpc: a corrected parallax below zero is very far.
+-- In parsecs. The floor of 0.001 mas avoids a division by zero, or by a parallax that is only noise.
 CREATE TEMP MACRO distance(parallax, bias) AS 1000 / greatest(0.001, parallax - bias);
 
--- What the magnitude would be at 10 parsecs.
+-- What the magnitude would be at 10 parsecs, if no dust dimmed the source.
 CREATE TEMP MACRO absolute_magnitude(magnitude, distance) AS magnitude + 5 - 5 * log10(distance);
 
 CREATE TEMP MACRO distance_layer(distance) AS

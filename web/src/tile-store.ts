@@ -46,6 +46,10 @@ export class TileStore<T, K = void> {
   want(tiles: readonly number[], now: number): void {
     this.#wanted = tiles;
     this.#atlas.see(tiles);
+    // A tile that arrived too late to be drawn would stay in memory for the whole visit.
+    for (const [id, { kind }] of this.#states) {
+      if (kind === "read" && !tiles.includes(id)) this.#states.delete(id);
+    }
     this.#ask(now);
   }
 
