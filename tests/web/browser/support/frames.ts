@@ -1,0 +1,73 @@
+import type { Page } from "@playwright/test";
+
+const COLUMNS = 32;
+const ROWS = 18;
+
+/** Light of each block of the screen, from 0 to 765, in one frame. */
+export type Frame = readonly number[];
+
+/** Keeps each drawing readable after its frame. To call before the page opens. */
+export async function keepDrawings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext as (kind: string, options?: object) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+      return getContext.call(this, kind, kind === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+}
+
+/** Reads the light of the screen at every frame, for as long as an action lasts. */
+export async function recordLight(page: Page, action: () => Promise<void>): Promise<Frame[]> {
+  const recorder = await page.evaluateHandle(
+    ([columns, rows]) => {
+      const sky = document.getElementById("sky") as HTMLCanvasElement;
+      const small = Object.assign(document.createElement("canvas"), { width: columns, height: rows });
+      const context = small.getContext("2d", { willReadFrequently: true })!;
+      const state = { on: true, frames: [] as number[][] };
+      const read = (): void => {
+        context.drawImage(sky, 0, 0, columns, rows);
+        const { data } = context.getImageData(0, 0, columns, rows);
+        state.frames.push(Array.from({ length: columns * rows }, (_, i) => data[4 * i] + data[4 * i + 1] + data[4 * i + 2]));
+        if (state.on) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+      return state;
+    },
+    [COLUMNS, ROWS] as const,
+  );
+  await action();
+  return recorder.evaluate((state) => {
+    state.on = false;
+    return state.frames;
+  });
+}
+
+/** Among the blocks lit at both ends of a recording, the share of their light that the darkest moment keeps. */
+export function darkestMoment(frames: readonly Frame[], lit: number): { blocks: number; kept: number } {
+  const [first, last] = [frames[0], frames.at(-1)!];
+  const shares = first.flatMap((light, block) => {
+    const normal = Math.min(light, last[block]);
+    return normal < lit ? [] : [Math.min(...frames.map((frame) => frame[block])) / normal];
+  });
+  return { blocks: shares.length, kept: Math.min(...shares) };
+}
+
+/** Times between two frames, in milliseconds and in increasing order, for as long as an action lasts. */
+export async function recordGaps(page: Page, action: () => Promise<void>): Promise<number[]> {
+  const recorder = await page.evaluateHandle(() => {
+    const state = { on: true, last: 0, gaps: [] as number[] };
+    const tick = (now: number): void => {
+      if (state.last > 0) state.gaps.push(now - state.last);
+      state.last = now;
+      if (state.on) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return state;
+  });
+  await action();
+  const gaps = await recorder.evaluate((state) => {
+    state.on = false;
+    return state.gaps;
+  });
+  return gaps.sort((a, b) => a - b);
+}
