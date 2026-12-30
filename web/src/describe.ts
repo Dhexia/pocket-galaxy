@@ -45,7 +45,7 @@ const ARCMINUTES = 3517.9;
 const LIMIT_NOISE = 0.3;
 
 export const count = (value: number): string => Math.round(value).toLocaleString("en-GB");
-const about = (value: number, digits = 3): string => count(Number(value.toPrecision(digits)));
+const about = (value: number, digits = 3): string => Number(value.toPrecision(digits)).toLocaleString("en-GB");
 const percent = (share: number): string => `${(100 * share).toPrecision(share < 0.1 ? 2 : 3)}%`;
 /** With the sign that is as wide as a plus. */
 export const signed = (value: number, decimals = 2): string => value.toFixed(decimals).replace("-", "−");
