@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { centreOf, direction, pixelAt } from "../../../web/src/healpix.ts";
-import { directionAt, hold, levelFor, lookAt, placeOf, tilesInView, wholeSky } from "../../../web/src/view.ts";
+import { directionAt, hold, levelFor, lookAt, placeOf, tilesInView, wayBetween, wholeSky } from "../../../web/src/view.ts";
 
 const PLEIADES = direction(56.75, 24.12);
 const sky = wholeSky(1600, 1000);
@@ -51,6 +51,39 @@ test("a direction held by the pointer stays under it", () => {
     const [x, y] = placeOf(moved, held);
     assert.ok(Math.hypot(x - 760, y - 420) < 0.5, `${x} ${y}`);
   }
+});
+
+test("a way starts from one view and ends on the other", () => {
+  const far = { ...lookAt(sky, direction(201.697, -47.48)), scale: 9000 };
+  for (const [from, to] of [[sky, close], [close, far], [far, sky], [close, { ...close, scale: 9000 }], [close, close]]) {
+    const { at } = wayBetween(from, to);
+    for (const key of ["scale", "longitude", "latitude"] as const) {
+      assert.ok(Math.abs(at(0)[key] - from[key]) < 1e-6, `${key} starts at ${at(0)[key]}, not ${from[key]}`);
+    }
+    assert.deepEqual(at(1), to);
+  }
+});
+
+test("the sky never rushes by on the way from one close view to another", () => {
+  const far = { ...lookAt(sky, direction(201.697, -47.48)), scale: 9000 };
+  const { at } = wayBetween(close, far);
+  let [last, fastest, widest] = [at(0), 0, Infinity];
+  for (let step = 1; step <= 1000; step++) {
+    const view = at(step / 1000);
+    const [x, y] = placeOf(last, directionAt(view, 800, 500)!);
+    fastest = Math.max(fastest, Math.hypot(x - 800, y - 500));
+    widest = Math.min(widest, view.scale);
+    last = view;
+  }
+  // At the closer scale, the places are 13 screens apart. A steady move would cover 13 pixels at each step.
+  assert.ok(fastest < 10, `${fastest} pixels in a thousandth of the way`);
+  assert.ok(widest < close.scale / 4, "it steps back");
+  assert.ok(widest >= sky.scale, "it never shows more than the whole sky");
+});
+
+test("a way takes the shorter side of the sky", () => {
+  const { at } = wayBetween({ ...close, longitude: 3, latitude: 0 }, { ...close, longitude: -3, latitude: 0 });
+  assert.ok(Math.abs(at(0.5).longitude) > 3);
 });
 
 test("the view needs every tile of the whole sky, and few of them once zoomed in", () => {

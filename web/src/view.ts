@@ -115,6 +115,51 @@ export function hold(view: View, held: Vector, x: number, y: number): View {
   return next;
 }
 
+/** A way from one view to another. Its length grows with what the eye has to follow. */
+export interface Way {
+  readonly length: number;
+  /** The view at a part of the way, from 0 to 1. */
+  at(part: number): View;
+}
+
+// How much a way prefers to step back rather than to move from close by.
+const STEP_BACK = 1.3;
+
+/**
+ * Steps back, moves, then comes closer, so that the sky never rushes by.
+ * J. J. van Wijk and W. A. A. Nuij, Smooth and efficient zooming and panning, 2003.
+ */
+export function wayBetween(from: View, to: View): Way {
+  const turn = Math.atan2(Math.sin(to.longitude - from.longitude), Math.cos(to.longitude - from.longitude));
+  const rise = to.latitude - from.latitude;
+  const far = Math.hypot(turn * Math.cos((from.latitude + to.latitude) / 2), rise);
+  // Radians of sky across the screen, at both ends.
+  const [start, end] = [from.width / from.scale, to.width / to.scale];
+  const between = (part: number, across: number): View => ({
+    ...to,
+    // The way back would show more than the whole sky.
+    scale: Math.max(to.width / across, fitScale(to.width, to.height)),
+    longitude: from.longitude + turn * part,
+    latitude: from.latitude + rise * part,
+  });
+  if (far < 1e-6) {
+    const length = Math.abs(Math.log(end / start)) / STEP_BACK;
+    return { length, at: (part) => (part === 1 ? to : between(part, start * (end / start) ** part)) };
+  }
+  const bend = (across: number, sign: 1 | -1): number =>
+    -Math.asinh((end ** 2 - start ** 2 + sign * STEP_BACK ** 4 * far ** 2) / (2 * across * STEP_BACK ** 2 * far));
+  const [first, last] = [bend(start, 1), bend(end, -1)];
+  return {
+    length: (last - first) / STEP_BACK,
+    at: (part) => {
+      if (part === 1) return to;
+      const now = first + (last - first) * part;
+      const moved = (start / STEP_BACK ** 2) * (Math.cosh(first) * Math.tanh(now) - Math.sinh(first));
+      return between(moved / far, (start * Math.cosh(first)) / Math.cosh(now));
+    },
+  };
+}
+
 /** Side of a pixel, or of a tile when given its own level, in pixels of the screen. */
 export const pixelSize = (view: View, level: number): number =>
   view.scale * Math.sqrt(Math.PI / 3) * 2 ** -level;
