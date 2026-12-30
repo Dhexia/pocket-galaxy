@@ -9,13 +9,13 @@ flowchart LR
     catalogue["Gaia DR4<br/>2,000,033,276 rows<br/>123 columns, 581 GB"]
     partition["One partition<br/>7 columns<br/>checked, then deleted"]
     counts["Counts<br/>per pixel, distance<br/>and magnitude"]
-    tiles["3,480 tiles<br/>Parquet<br/>about 234 MB"]
+    tiles["3,480 tiles<br/>Parquet<br/>188 MB"]
     page["Browser<br/>WebGL 2"]
     catalogue -->|DuckDB over HTTP| partition -->|SQL| counts -->|SQL| tiles -->|static files| page
 ```
 
-**Status.** The pipeline and the map work on one region of 1,555,638 sources around the Pleiades: 49 MB of data give
-0.9 MB of tiles. The full sky comes next. Until then, the weight of its tiles is an estimate from samples.
+**Status.** The tiles of the full sky are built, and the map works on them. It is not online yet. The measurements of the
+databases come next.
 
 | Journey | Science |
 |---|---|
@@ -32,11 +32,11 @@ flowchart LR
 | **Refuses bad input** | The rows, their order and their place in the sky are checked. The first difference stops the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Restarts safely** | A file gets its final name once it is complete. An interrupted build resumes and gives the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Loses no row** | Every zoom level must hold the same number of sources, or the build fails. | [`test_tiles.py`](tests/python/test_tiles.py) |
-| **Agrees with a published count** | Each pixel of level 8 has the number of sources that LSDB publishes for its copy. | `make verify` |
+| **Agrees with a published count** | Each of the 786,432 pixels of level 8 has the number of sources that LSDB publishes for its copy. | `make verify` |
 
-The full build must fit in 1 GB of memory. This is a target, not yet a result: `make build-1gb` runs it in a container
-with that limit, and prints the peak. The [design document](docs/design.pdf) gives the requirements, the decisions and the
-alternatives that were rejected.
+The full sky was built in a container limited to 1 GB of memory, without swap. The process used 484 MB at its peak, the
+file cache of the system not included (`make build-1gb`). The [design document](docs/design.pdf) gives the requirements,
+the decisions and the alternatives that were rejected.
 
 ## Run it
 
@@ -46,9 +46,13 @@ You need [uv](https://docs.astral.sh/uv/) (tested with 0.12), Node 26 and make.
 make fetch build serve
 ```
 
-This downloads the region, builds its tiles and prints the address of the map. `make check` runs the linters, the types
-and the tests, like the CI. Its first run downloads Chromium. On Linux, `npx playwright install-deps chromium` adds the
-system libraries that Chromium may lack. Once the tools are installed, the tests need no network.
+This downloads one region of 1,555,638 sources around the Pleiades (49 MB), builds its tiles (0.9 MB) and prints the
+address of the map. For the full sky, `make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/` reads about a tenth of
+the catalogue over the network.
+
+`make check` runs the linters, the types and the tests, like the CI. Its first run downloads Chromium. On Linux,
+`npx playwright install-deps chromium` adds the system libraries that Chromium may lack. Once the tools are installed, the
+tests need no network.
 
 ## Next: when a database is needed
 
@@ -62,7 +66,8 @@ takes at least 10 times longer in both column engines.
 | Finding | Command |
 |---|---|
 | **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error alone puts 8,225 sources within 100 parsecs of the Sun. About 6 are expected. The usual cut on the quality of the fit, `ruwe` below 1.4, still leaves 651. The three conditions used here leave 3. | `make survey` |
-| **Distances are lost quickly.** Around the Pleiades, most of them are unknown beyond G = 16.88, and 18% of the sources have one. In that crowded field, 0.5% do: 57% of its sources come from a special observing mode, which sees fainter ones and gives none of them a known distance. | `make build serve`, `make survey` |
+| **Distances are lost quickly.** Over the full sky, most of them are unknown beyond G = 16.31, and 6.3% of the sources have one. Around the Pleiades, 18% do. In that crowded field, 0.5% do: 57% of its sources come from a special observing mode, which sees fainter ones and gives none of them a known distance. | `make build serve` on the full sky, `make survey` |
+| **The neighbourhood of the Sun has the expected size.** The map holds 297,881 sources within 100 parsecs. About 301,000 are expected, from the [Gaia Catalogue of Nearby Stars](https://arxiv.org/abs/2012.02061). False and missing distances can cancel out in such a total. | `make build serve` on the full sky |
 | **The distances agree with a known cluster.** The members of the Pleiades, chosen by their motion and not by their parallax, are at 135.4 ± 0.2 parsecs. [By radio](https://arxiv.org/abs/1408.6544), they are at 136.2 ± 1.2. | `make check` |
 
 A known distance also tells how much light a source really gives off. This is the Hertzsprung-Russell diagram of one file
@@ -78,6 +83,8 @@ of the catalogue, just south of the Pleiades. It is made with the same rule as t
   can be [1.3 times too small](https://arxiv.org/abs/2612.03167): the share is then 84 to 88% (`make layers`).
 - In the crowded field above, about 1.6% of the known distances are false. This is an estimate: it counts the negative
   parallaxes that are as precise. In the three other regions, it gives 0.01% or less (`make survey`).
+- At 200 parsecs, Journey shows stripes below the Galactic centre. Many of these sources hardly move across the sky, like
+  the distant ones of the bulge: their distances are most likely false.
 - The limit magnitude is where distances are lost, not the depth of the survey. Small differences between neighbouring
   pixels are mostly chance.
 - Nine crowded fields were [observed in a special mode](https://arxiv.org/abs/2612.06191), among them Omega Centauri and
