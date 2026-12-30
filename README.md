@@ -45,11 +45,12 @@ ready-made tiles (188 MB) and writes the page in `web/dist`. `make check` runs t
 
 An ad hoc filter needs an engine. The benchmark compares two column stores, DuckDB and ClickHouse, with a row store,
 PostgreSQL, on the same rows in the same sort order. It varies the columns scanned, the clustering of the rows, and the
-memory against the working set: 2, 8 and 32 GB, with a cold and a warm cache. The predictions were written before any
-measurement, and each can be false.
+memory against the working set: 2, 8 and 32 GB, with a cold and a warm cache. It also runs up to 16 clients at once. The
+predictions were written before any engine was measured, and each can be false.
 
 <details>
 <summary><b>More detail: what the data show, and the limits</b></summary>
+<br>
 
 - **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error puts 8,225
   sources within 100 parsecs of the Sun. About 6 are expected, and the three conditions used here leave 3 (`make survey`).
@@ -61,6 +62,11 @@ measurement, and each can be false.
 <p align="center">
   <img src="docs/hr.png" width="450" alt="Luminosity of 57,984 sources against their temperature: the main sequence, with the Sun on it, the giants above and a few white dwarfs below"><br>
   <sub>Hertzsprung-Russell diagram of one file of the catalogue, with the same rule as the map (<code>make hr</code>)</sub>
+</p>
+
+<p align="center">
+  <img src="docs/hr-comparison.png" width="800" alt="Three diagrams of the same file, by colour and absolute magnitude: 58,258 sources as observed, 57,971 corrected for dust, where the Sun falls on the main sequence, and 54,815 with ruwe below 1.4"><br>
+  <sub>The same file by colour and absolute magnitude: as observed, corrected for dust, and with the usual cut on <code>ruwe</code></sub>
 </p>
 
 - A known distance means known to about 10% or better. Near and bright sources pass this test more often, so Journey does
