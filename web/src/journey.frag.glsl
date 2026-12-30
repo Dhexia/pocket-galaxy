@@ -1,5 +1,6 @@
 uniform sampler2DArray densities, colors;
 uniform float limit;
+uniform float eye;         // 1 to put out the pixels: the eye sees only the brightest stars.
 uniform vec3 tones[2];     // See toneOf in journey.ts. For the layer before the limit, then after.
 out vec4 result;
 
@@ -51,5 +52,5 @@ void main() {
     color += behind * sum.rgb;
     behind *= 1.0 - sum.a;
   }
-  result = vec4(color + behind * EMPTY, 1.0);
+  result = vec4(mix(color + behind * EMPTY, EMPTY, eye), 1.0);
 }

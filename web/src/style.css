@@ -137,6 +137,7 @@ h2 {
 #found p,
 .legend,
 .choices small,
+#show small,
 #places small,
 footer {
   font-size: 13px;
@@ -544,6 +545,37 @@ dd,
   box-shadow: 0 0 0 1.5px var(--surface);
 }
 
+/* What to draw over the sources */
+
+#show {
+  display: grid;
+  gap: 12px;
+}
+
+#show label {
+  display: flex;
+  gap: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#show input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--mark);
+}
+
+#show small {
+  display: block;
+  font-weight: 400;
+}
+
+#lines-choice {
+  margin-left: 26px;
+}
+
 /* What the last click found */
 
 .head {
@@ -647,12 +679,27 @@ details p {
   opacity: 1;
 }
 
+#figures,
 #labels,
 #pin,
 #message,
 #position {
   position: absolute;
   pointer-events: none;
+}
+
+#figures {
+  inset: 0;
+  width: 100%;
+  height: round(down, 100%, 1px);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.3s, visibility 0.3s;
+}
+
+.lines:not(.science) #figures {
+  visibility: visible;
+  opacity: 1;
 }
 
 #labels {
@@ -684,6 +731,15 @@ details p {
   border-radius: 50%;
   background: var(--ink);
   box-shadow: 0 0 0 1.5px var(--sky);
+}
+
+#labels .star::before,
+.science #labels .star {
+  display: none;
+}
+
+#labels .turned {
+  padding: 0 10px 0 0;
 }
 
 #pin {

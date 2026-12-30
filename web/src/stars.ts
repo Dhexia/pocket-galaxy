@@ -1,14 +1,9 @@
 import colorCode from "./color.glsl?raw";
 import { Program } from "./gl.ts";
+import type { Sources } from "./sources.ts";
 import fragmentCode from "./stars.frag.glsl?raw";
 import vertexCode from "./stars.vert.glsl?raw";
 import type { View } from "./view.ts";
-
-export interface Stars {
-  /** Three values each: unit vector, then magnitude, colour byte and distance layer. */
-  readonly directions: Float32Array<ArrayBuffer>;
-  readonly looks: Float32Array<ArrayBuffer>;
-}
 
 /** The brightest sources, one point each. */
 export class StarField {
@@ -17,7 +12,7 @@ export class StarField {
   readonly #layout: WebGLVertexArrayObject;
   readonly #count: number;
 
-  constructor(gl: WebGL2RenderingContext, { directions, looks }: Stars) {
+  constructor(gl: WebGL2RenderingContext, { directions, looks }: Sources) {
     this.#gl = gl;
     this.#program = new Program(gl, colorCode + vertexCode, fragmentCode);
     this.#layout = gl.createVertexArray();
@@ -33,10 +28,12 @@ export class StarField {
     gl.bindVertexArray(null);
   }
 
-  draw(view: View, limit: number): void {
+  /** `eye` goes from 0 to 1, to keep only what the eye sees. */
+  draw(view: View, limit: number, eye: number): void {
     const gl = this.#gl;
     this.#program.use(view);
     gl.uniform1f(this.#program.at("limit"), limit);
+    gl.uniform1f(this.#program.at("eye"), eye);
     gl.uniform1f(this.#program.at("ratio"), gl.drawingBufferWidth / view.width);
     gl.bindVertexArray(this.#layout);
     gl.enable(gl.BLEND);

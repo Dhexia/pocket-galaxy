@@ -1,12 +1,17 @@
 import "./style.css";
 import { moveCursor } from "./chart.ts";
+import { drawConstellations } from "./constellations.ts";
 import { count, signed } from "./describe.ts";
 import { element, make } from "./dom.ts";
 import { listen } from "./gestures.ts";
 import { direction, positionOf, type Vector } from "./healpix.ts";
+import { NAKED_EYE } from "./journey.ts";
+import { nameAt, readLandmarks, type Landmarks, type Rows } from "./landmarks.ts";
+import landmarksFile from "./landmarks.json?url";
 import { drawLegend } from "./legend.ts";
 import { SkyMap, type Manifest, type PictureName } from "./map.ts";
 import { still } from "./motion.ts";
+import { NameLabels, placeNames, roomOf } from "./names.ts";
 import { drawPanel, type State } from "./panel.ts";
 import { LAYERS } from "./tiles.ts";
 import { directionAt, placeOf } from "./view.ts";
@@ -32,9 +37,12 @@ async function start(): Promise<void> {
   const manifest = (await answer.json()) as Manifest;
 
   const [canvas, pin, slider] = [element<HTMLCanvasElement>("sky"), element("pin"), element<HTMLInputElement>("slider")];
-  const state: State = { picture: "journey", layer: LAYERS - 1, quantity: "limit", slice: 9, found: null };
+  const state: State = { picture: "journey", layer: LAYERS - 1, quantity: "limit", slice: 9, eye: false, found: null };
   const labels = PLACES.map(({ name }) => make("span", "", name));
   element("labels").append(...labels);
+  const [starLabels, figures] = [new NameLabels(element("labels")), element<HTMLCanvasElement>("figures")];
+  const [showNames, eye, lines] = ["names", "eye", "lines"].map((id) => element<HTMLInputElement>(id));
+  let landmarks: Landmarks = { names: [], missing: [], constellations: [] };
 
   const put = (mark: HTMLElement, target: Vector): void => {
     const [x, y] = placeOf(map.view, target);
@@ -52,7 +60,18 @@ async function start(): Promise<void> {
     moveCursor(element("chart"), map[shown].at);
     PLACES.forEach(({ target }, i) => put(labels[i], target));
     drawPin();
+    if (shown === "journey") drawLandmarks();
   });
+  const drawLandmarks = (): void => {
+    const shown = { layer: state.layer, faintest: state.eye ? NAKED_EYE : Infinity };
+    const places = PLACES.map(({ name, target }) => roomOf(name, ...placeOf(map.view, target)));
+    const names = showNames.checked ? placeNames(map.view, landmarks.names, shown, places) : [];
+    starLabels.draw(names);
+    // The constellations stay drawn until they have faded.
+    if (getComputedStyle(figures).visibility === "visible") {
+      drawConstellations(figures, canvas, map.view, landmarks.constellations, [...places, ...names]);
+    }
+  };
 
   const change = (changes: Partial<State>): void => {
     Object.assign(state, changes);
@@ -102,11 +121,23 @@ async function start(): Promise<void> {
     slider.value = String(Math.round(Number(slider.value)));
     change({});
   });
+  showNames.addEventListener("change", () => map.show(map.view));
+  const drawEye = (): void => {
+    element("lines-choice").hidden = !eye.checked;
+    document.body.classList.toggle("lines", eye.checked && lines.checked);
+    map.journey.eye = eye.checked;
+  };
+  lines.addEventListener("change", drawEye);
+  eye.addEventListener("change", () => {
+    drawEye();
+    // The eye sees no distance: the journey starts again from the whole sky.
+    change({ eye: eye.checked, found: null, ...eye.checked && { layer: LAYERS - 1 } });
+  });
   for (const place of PLACES) {
     const [item, button] = [make("li"), make("button")];
     button.append(make("span", "", place.name), " ", make("small", "", place.kind));
     button.addEventListener("click", () => {
-      change({ found: null, ...state.picture === "journey" && { layer: "layer" in place ? place.layer : LAYERS - 1 } });
+      change({ found: null, ...state.picture === "journey" && { layer: "layer" in place && !state.eye ? place.layer : LAYERS - 1 } });
       map.flyTo(place.target, place.zoom);
     });
     item.append(button);
@@ -123,7 +154,7 @@ async function start(): Promise<void> {
     const found = await map[picture].find(map.view, x, y);
     // The visitor may have moved on while the counts were read.
     if (click !== clicks || picture !== state.picture) return;
-    change({ found });
+    change({ found: found?.kind === "star" ? { ...found, named: nameAt(landmarks.names, found.at) } : found });
     if (found) element("found").scrollIntoView({ block: "nearest" });
   });
   canvas.addEventListener("pointermove", ({ offsetX, offsetY }) => {
@@ -132,7 +163,11 @@ async function start(): Promise<void> {
   canvas.addEventListener("pointerleave", () => {
     element("position").textContent = "";
   });
-  await map.journey.loadStars();
+  // The first image of the sky does not wait for them.
+  landmarks = readLandmarks((await (await fetch(landmarksFile)).json()) as Rows, manifest.layer_bounds);
+  await map.journey.loadStars(landmarks.missing);
+  element("names-note").textContent = `${landmarks.names.length} stars with an official name, once you zoom in`;
+  element("eye-note").textContent = `${count(map.journey.visible)} stars, down to magnitude ${NAKED_EYE}`;
 }
 
 start().catch((error: unknown) => {

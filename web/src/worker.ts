@@ -3,10 +3,8 @@ import { sampleDensity } from "./exposure.ts";
 import { centreOf } from "./healpix.ts";
 import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
-import type { Stars } from "./stars.ts";
-import { colorByte, drawable, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
-
-const COLOR_STEP = 0.05;
+import { packSources, type Source, type Sources } from "./sources.ts";
+import { COLOR_STEP, drawable, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
 
 export interface JourneyTile extends Tile {
   readonly samples: Float32Array;
@@ -16,12 +14,6 @@ export interface JourneyTile extends Tile {
 export interface PixelCounts {
   readonly totals: readonly number[];
   readonly colors: readonly (number | null)[];
-}
-
-export interface BrightSources extends Stars {
-  readonly colors: readonly (number | null)[];
-  /** In parsecs, or null when the distance is not known to about 10%. */
-  readonly distances: readonly (number | null)[];
 }
 
 async function open(url: string): Promise<Columns | null> {
@@ -50,21 +42,19 @@ async function journeyPixel(url: string, pixel: number): Promise<PixelCounts | n
   };
 }
 
-async function brightSources(url: string, bounds: readonly number[]): Promise<BrightSources | null> {
+/** The brightest sources, after the stars that Gaia lacks. */
+async function brightSources(url: string, bounds: readonly number[], missing: readonly Source[]): Promise<Sources> {
   const columns = await open(url);
-  if (!columns) return null;
+  if (!columns) return packSources(missing, bounds);
   const { _healpix_29: places, magnitude, color, distance } = columns;
-  const directions = new Float32Array(3 * places.length);
-  const looks = new Float32Array(3 * places.length);
-  for (let i = 0; i < places.length; i++) {
-    directions.set(centreOf(24, Number(BigInt(places[i]!) >> 10n)), 3 * i);
-    const far = distance[i];
-    const layer = far === null ? LAYERS - 1 : bounds.filter((bound) => bound < Number(far)).length;
-    const byte = color[i] === null ? 0 : colorByte(Number(color[i]) / COLOR_STEP);
-    looks.set([Number(magnitude[i]), byte, layer], 3 * i);
-  }
-  const numbers = (values: Columns[string]) => Array.from(values, (v) => (v === null ? null : Number(v)));
-  return { directions, looks, colors: numbers(color), distances: numbers(distance) };
+  const orNull = (value: number | bigint | null): number | null => (value === null ? null : Number(value));
+  const bright = Array.from(places, (place, i): Source => ({
+    at: centreOf(24, Number(BigInt(place!) >> 10n)),
+    magnitude: Number(magnitude[i]),
+    color: orNull(color[i]),
+    distance: orNull(distance[i]),
+  }));
+  return packSources([...missing, ...bright], bounds);
 }
 
 async function scienceTile(url: string, level: number, bounds: readonly number[]): Promise<ScienceTile | null> {
