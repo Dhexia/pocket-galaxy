@@ -1,0 +1,145 @@
+import colorCode from "./color.glsl?raw";
+import { exposureOf, type Exposure } from "./exposure.ts";
+import journeyCode from "./journey.frag.glsl?raw";
+import type { Manifest, Picture } from "./map.ts";
+import { pull, Slide } from "./motion.ts";
+import type { Reader } from "./reader.ts";
+import { StarField } from "./stars.ts";
+import { TiledSky } from "./tiled-sky.ts";
+import { LAYERS, PIXELS } from "./tiles.ts";
+import { directionAt, placeOf, type View } from "./view.ts";
+import type { BrightSources, JourneyTile, PixelCounts } from "./worker.ts";
+
+export interface FoundStar {
+  readonly kind: "star";
+  readonly magnitude: number;
+  readonly color: number | null;
+  readonly distance: number | null;
+}
+
+export interface FoundCounts extends PixelCounts {
+  readonly kind: "counts";
+  readonly level: number;
+}
+
+/** The sources, layer by layer, away from the Sun. */
+export class Journey implements Picture {
+  readonly #gl: WebGL2RenderingContext;
+  readonly #manifest: Manifest;
+  readonly #reader: Reader;
+  readonly #wake: () => void;
+  readonly #sky: TiledSky<JourneyTile, Float32Array>;
+  readonly #limit = new Slide(LAYERS - 1);
+  #stars: { readonly sources: BrightSources; readonly field: StarField } | null = null;
+  #exposure: Exposure | null = null;
+  #exposureWanted: Exposure | null = null;
+  #exposedVersion = -1;
+
+  constructor(gl: WebGL2RenderingContext, manifest: Manifest, reader: Reader, wake: () => void) {
+    this.#gl = gl;
+    this.#manifest = manifest;
+    this.#reader = reader;
+    this.#wake = wake;
+    this.#sky = new TiledSky(
+      gl,
+      {
+        levels: manifest.levels.journey,
+        read: (level, tile) => reader.read("journeyTile", `journey/${level}/${tile}.parquet`, level),
+        textures: [
+          { name: "densities", images: LAYERS, numbers: "half floats", of: ({ density }) => density },
+          { name: "colors", images: LAYERS, numbers: "bytes", of: ({ color }) => color },
+        ],
+        shader: colorCode + journeyCode,
+        keep: ({ samples }) => samples,
+      },
+      wake,
+    );
+  }
+
+  async loadStars(): Promise<void> {
+    const sources = await this.#reader.read("brightSources", "bright.parquet", this.#manifest.layer_bounds);
+    if (sources) this.#stars = { sources, field: new StarField(this.#gl, sources) };
+    this.#wake();
+  }
+
+  get level(): number {
+    return this.#sky.level;
+  }
+
+  get ready(): boolean {
+    return this.#exposure !== null;
+  }
+
+  /** The last layer to show. */
+  set limit(layer: number) {
+    this.#limit.to = layer;
+    this.#exposureWanted = null;
+    this.#wake();
+  }
+
+  advance(view: View, now: number, elapsed: number): boolean {
+    const moves = [
+      this.#limit.advance(elapsed, 110),
+      this.#sky.advance(view, now, elapsed),
+      this.#expose(elapsed),
+    ];
+    return moves.includes(true);
+  }
+
+  draw(view: View, now: number): void {
+    const exposure = this.#exposure;
+    if (!exposure) return;
+    this.#sky.draw(view, now, (program) => {
+      this.#gl.uniform1f(program.at("limit"), this.#limit.at);
+      this.#gl.uniform2f(program.at("exposure"), exposure.black, exposure.white);
+    });
+    this.#stars?.field.draw(view, this.#limit.at);
+  }
+
+  async find(view: View, x: number, y: number): Promise<FoundStar | FoundCounts | null> {
+    const target = directionAt(view, x, y);
+    if (!target) return null;
+    const star = this.#starAt(view, x, y);
+    if (star) return star;
+    const place = this.#sky.pixelAt(target);
+    if (!place) return null;
+    const { level, pixel } = place;
+    const path = `journey/${level}/${Math.floor(pixel / PIXELS)}.parquet`;
+    const counts = await this.#reader.read("journeyPixel", path, pixel);
+    return counts && counts.totals.at(-1)! > 0 ? { kind: "counts", level, ...counts } : null;
+  }
+
+  #starAt(view: View, x: number, y: number): FoundStar | null {
+    // On the whole sky, a bright source is close to every place.
+    if (!this.#stars || this.level === this.#manifest.levels.journey[0]) return null;
+    const { directions, looks, colors, distances } = this.#stars.sources;
+    let [best, closest] = [-1, 9];
+    for (let i = 0; i < colors.length; i++) {
+      if (looks[3 * i + 2] > this.#limit.to) continue;
+      const [a, b, c] = directions.subarray(3 * i, 3 * i + 3);
+      const [left, top] = placeOf(view, [a, b, c]);
+      const gap = Math.hypot(left - x, top - y);
+      if (gap < closest) [best, closest] = [i, gap];
+    }
+    if (best < 0) return null;
+    return { kind: "star", magnitude: looks[3 * best], color: colors[best], distance: distances[best] };
+  }
+
+  #expose(elapsed: number): boolean {
+    // The sky appears at once, not tile after tile.
+    if (!this.#exposure && !this.#sky.ready) return false;
+    if (!this.#exposureWanted || this.#exposedVersion !== this.#sky.version) {
+      this.#exposureWanted = exposureOf(this.#sky.kept, this.#limit.to);
+      this.#exposedVersion = this.#sky.version;
+    }
+    const wanted = this.#exposureWanted;
+    this.#exposure ??= wanted;
+    const part = pull(elapsed, 180);
+    const { black, white } = this.#exposure;
+    const near = Math.abs(Math.log(wanted.white / white)) < 0.002 && Math.abs(wanted.black - black) < 0.002 * white;
+    this.#exposure = near
+      ? wanted
+      : { black: black + (wanted.black - black) * part, white: white * (wanted.white / white) ** part };
+    return !near;
+  }
+}

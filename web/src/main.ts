@@ -1,7 +1,8 @@
 import "./style.css";
 import { listen } from "./gestures.ts";
 import { direction } from "./healpix.ts";
-import { SkyMap, type FoundPixel, type FoundStar, type Manifest } from "./map.ts";
+import type { FoundCounts, FoundStar } from "./journey.ts";
+import { SkyMap, type Manifest } from "./map.ts";
 import { LAYERS } from "./tiles.ts";
 import { placeOf } from "./view.ts";
 
@@ -40,7 +41,7 @@ function describeStar({ magnitude, color, distance }: FoundStar): string[] {
   ];
 }
 
-function describePixel({ level, totals, colors }: FoundPixel, layer: number, manifest: Manifest): string[] {
+function describeCounts({ level, totals, colors }: FoundCounts, layer: number, manifest: Manifest): string[] {
   const lines = [
     `Pixel of ${(ARCMINUTES / 2 ** level).toFixed(level === 10 ? 1 : 0)}′`,
     `${plural(totals[LAYERS - 1])}, ${count(totals[LAYERS - 2])} with a known distance`,
@@ -65,8 +66,8 @@ async function start(): Promise<void> {
     return label;
   });
   const map = new SkyMap(canvas, manifest, () => {
-    if (map.ready) document.body.classList.add("ready");
-    document.body.classList.toggle("far", map.level === manifest.levels.journey[0]);
+    if (map.journey.ready) document.body.classList.add("ready");
+    document.body.classList.toggle("far", map.journey.level === manifest.levels.journey[0]);
     PLACES.forEach(({ target }, i) => {
       const [x, y] = placeOf(map.view, target);
       labels[i].style.transform = `translate(${x}px, ${y}px)`;
@@ -76,7 +77,7 @@ async function start(): Promise<void> {
   const show = (layer: number): void => {
     slider.value = String(layer);
     slider.ariaValueText = element("limit-text").textContent = describeLimit(layer, manifest);
-    map.limit = layer;
+    map.journey.limit = layer;
   };
   slider.addEventListener("input", () => {
     card.hidden = true;
@@ -101,14 +102,14 @@ async function start(): Promise<void> {
 
   listen(canvas, map, async (x, y) => {
     const layer = Number(slider.value);
-    const found = await map.find(x, y);
+    const found = await map.journey.find(map.view, x, y);
     card.hidden = !found;
     if (!found) return;
-    const [title, ...lines] = found.kind === "star" ? describeStar(found) : describePixel(found, layer, manifest);
+    const [title, ...lines] = found.kind === "star" ? describeStar(found) : describeCounts(found, layer, manifest);
     element("card-title").textContent = title;
     element("card-text").replaceChildren(...lines.map((line) => Object.assign(document.createElement("p"), { textContent: line })));
   });
-  await map.loadStars();
+  await map.journey.loadStars();
 }
 
 start().catch((error: unknown) => {
