@@ -21,6 +21,19 @@ export interface Finding {
   readonly note: string;
 }
 
+/** The Pleiades of the myth, on the stars of the cluster. */
+const MYTHS: Readonly<Record<string, string>> = {
+  Alcyone: "One of the seven sisters, and the brightest star of the cluster. In the myth, Poseidon loved her.",
+  Asterope: "One of the seven sisters, also called Sterope. The faintest of them here.",
+  Atlas: "The father of the seven sisters: the Titan Atlas.",
+  Celaeno: "One of the seven sisters, and the mother of Lycus.",
+  Electra: "One of the seven sisters. The myth says that she left the sky after the fall of Troy.",
+  Maia: "The eldest of the seven sisters, and the mother of Hermes.",
+  Merope: "One of the seven sisters. She married a mortal, Sisyphus, and hides her light in shame.",
+  Pleione: "The mother of the seven sisters.",
+  Taygeta: "One of the seven sisters, and the mother of Lacedaemon.",
+};
+
 const LIGHT_YEARS = 3.2616;
 const ARCMINUTES = 3517.9;
 // How far chance alone can move the limit of a pixel, in magnitudes.
@@ -79,15 +92,25 @@ const describeColor = (color: number | null): string => (color === null ? "None"
 const describePixel = (level: number): string =>
   `Pixel ${(ARCMINUTES / 2 ** level).toFixed(level === 10 ? 1 : 0)}′ wide`;
 
-function describeStar({ magnitude, color, distance }: FoundStar): Finding {
+function describeStar({ measured, magnitude, color, distance, named }: FoundStar): Finding {
+  // Gaia has its own band. The other lists give the one of the eye.
+  const band = measured ? "G" : "V";
+  const [name, value] = named ? [named.designation, named.name] : ["Bright source", `${band} = ${signed(magnitude)}`];
+  const brightness = named ? [[`Magnitude ${band}`, signed(magnitude)] as const] : [];
+  if (!measured) {
+    return {
+      name, value, facts: [...brightness, ["Main table of Gaia DR4", "Not in it"]],
+      note: "The map draws this star from another list, and does not count it.",
+    };
+  }
   return {
-    name: "Bright source",
-    value: `G = ${magnitude.toFixed(2)}`,
+    name, value,
     facts: [
+      ...brightness,
       ["Distance", distance === null ? "Not reliable" : `${about(distance)} pc, ${about(distance * LIGHT_YEARS)} light-years`],
       ["Colour BP − RP", describeColor(color)],
     ],
-    note: "",
+    note: (named && MYTHS[named.name]) ?? "",
   };
 }
 

@@ -7,6 +7,8 @@ export const PIXELS = 4096;
 export const TILE_DEPTH = 6;
 const FINEST = 10;
 const LARGEST_HALF_FLOAT = 65_504;
+/** Of BP - RP in the tiles, in magnitudes. */
+export const COLOR_STEP = 0.05;
 
 export type Columns = Record<string, ArrayLike<number | bigint | null>>;
 

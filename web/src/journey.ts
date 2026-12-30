@@ -2,18 +2,24 @@ import colorCode from "./color.glsl?raw";
 import { exposureOf, towards, type Exposure } from "./exposure.ts";
 import type { Vector } from "./healpix.ts";
 import journeyCode from "./journey.frag.glsl?raw";
+import type { Named } from "./landmarks.ts";
 import type { Manifest, Picture } from "./map.ts";
 import { pull, Slide } from "./motion.ts";
+import { namedUpTo } from "./names.ts";
 import type { Reader } from "./reader.ts";
+import type { Source, Sources } from "./sources.ts";
 import { StarField } from "./stars.ts";
 import { TiledSky } from "./tiled-sky.ts";
 import { LAYERS, PIXELS } from "./tiles.ts";
 import { directionAt, placeOf, type View } from "./view.ts";
-import type { BrightSources, JourneyTile, PixelCounts } from "./worker.ts";
+import type { JourneyTile, PixelCounts } from "./worker.ts";
 
 export interface FoundStar {
   readonly kind: "star";
   readonly at: Vector;
+  /** False for a star that the main table of Gaia lacks. */
+  readonly measured: boolean;
+  readonly named?: Named | null;
   readonly magnitude: number;
   readonly color: number | null;
   readonly distance: number | null;
@@ -24,6 +30,9 @@ export interface FoundCounts extends PixelCounts {
   readonly at: Vector;
   readonly level: number;
 }
+
+/** The faintest magnitude that the eye sees, under a dark sky. */
+export const NAKED_EYE = 6;
 
 /** What the shader needs to light every pixel of a layer: a softness, the logarithm of black, and a scale. */
 function toneOf({ black, white }: Exposure): [number, number, number] {
@@ -40,7 +49,9 @@ export class Journey implements Picture {
   readonly #wake: () => void;
   readonly #sky: TiledSky<JourneyTile, Float32Array>;
   readonly #limit = new Slide(LAYERS - 1);
-  #stars: { readonly sources: BrightSources; readonly field: StarField } | null = null;
+  readonly #eye = new Slide(0);
+  /** The first ones are those that the main table of Gaia lacks. */
+  #stars: { readonly missing: number; readonly sources: Sources; readonly field: StarField } | null = null;
   /** Of the two layers around the limit: on the screen, then what the tiles in view ask for. */
   #exposures = new Map<number, Exposure>();
   readonly #wanted = new Map<number, Exposure>();
@@ -67,10 +78,15 @@ export class Journey implements Picture {
     );
   }
 
-  async loadStars(): Promise<void> {
-    const sources = await this.#reader.read("brightSources", "bright.parquet", this.#manifest.layer_bounds);
-    if (sources) this.#stars = { sources, field: new StarField(this.#gl, sources) };
+  async loadStars(missing: readonly Source[]): Promise<void> {
+    const sources = await this.#reader.read("brightSources", "bright.parquet", this.#manifest.layer_bounds, missing);
+    this.#stars = { missing: missing.length, sources, field: new StarField(this.#gl, sources) };
     this.#wake();
+  }
+
+  /** How many stars the eye sees. */
+  get visible(): number {
+    return this.#stars?.sources.looks.filter((magnitude, i) => i % 3 === 0 && magnitude < NAKED_EYE).length ?? 0;
   }
 
   get level(): number {
@@ -91,9 +107,16 @@ export class Journey implements Picture {
     this.#wake();
   }
 
+  /** True to keep only what the eye sees. */
+  set eye(only: boolean) {
+    this.#eye.to = only ? 1 : 0;
+    this.#wake();
+  }
+
   advance(view: View, now: number, elapsed: number): boolean {
     const moves = [
       this.#limit.advance(elapsed, 80),
+      this.#eye.advance(elapsed, 150),
       this.#sky.advance(view, now, elapsed),
       this.#expose(elapsed),
     ];
@@ -105,16 +128,18 @@ export class Journey implements Picture {
     const tones = this.#around().flatMap((layer) => toneOf(this.#exposures.get(layer)!));
     this.#sky.draw(view, now, (program) => {
       this.#gl.uniform1f(program.at("limit"), this.#limit.at);
+      this.#gl.uniform1f(program.at("eye"), this.#eye.at);
       this.#gl.uniform3fv(program.at("tones"), tones);
     });
-    this.#stars?.field.draw(view, this.#limit.at);
+    this.#stars?.field.draw(view, this.#limit.at, this.#eye.at);
   }
 
   async find(view: View, x: number, y: number): Promise<FoundStar | FoundCounts | null> {
     const target = directionAt(view, x, y);
     if (!target) return null;
     const star = this.#starAt(view, x, y);
-    if (star) return star;
+    // The eye sees no pixel.
+    if (star || this.#eye.to === 1) return star;
     const place = this.#sky.pixelAt(target);
     if (!place) return null;
     const { level, pixel } = place;
@@ -124,12 +149,14 @@ export class Journey implements Picture {
   }
 
   #starAt(view: View, x: number, y: number): FoundStar | null {
-    // On the whole sky, a bright source is close to every place.
-    if (!this.#stars || this.level === this.#manifest.levels.journey[0]) return null;
-    const { directions, looks, colors, distances } = this.#stars.sources;
+    if (!this.#stars) return null;
+    // On the coarsest tiles, a bright source is close to every place: only the stars with a name count.
+    const coarse = this.level === this.#manifest.levels.journey[0];
+    const faintest = this.#eye.to === 1 ? NAKED_EYE : coarse ? namedUpTo(view) : Infinity;
+    const { missing, sources: { directions, looks, colors, distances } } = this.#stars;
     let [best, closest] = [-1, 9];
     for (let i = 0; i < colors.length; i++) {
-      if (looks[3 * i + 2] > this.#limit.to) continue;
+      if (looks[3 * i + 2] > this.#limit.to || looks[3 * i] >= faintest) continue;
       const [a, b, c] = directions.subarray(3 * i, 3 * i + 3);
       const [left, top] = placeOf(view, [a, b, c]);
       const gap = Math.hypot(left - x, top - y);
@@ -137,7 +164,10 @@ export class Journey implements Picture {
     }
     if (best < 0) return null;
     const [a, b, c] = directions.subarray(3 * best, 3 * best + 3);
-    return { kind: "star", at: [a, b, c], magnitude: looks[3 * best], color: colors[best], distance: distances[best] };
+    return {
+      kind: "star", at: [a, b, c], measured: best >= missing,
+      magnitude: looks[3 * best], color: colors[best], distance: distances[best],
+    };
   }
 
   #around(): number[] {

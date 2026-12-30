@@ -14,6 +14,8 @@ export interface State {
   /** What the science view shows, and the last slice of its share. */
   quantity: "limit" | "share";
   slice: number;
+  /** True to draw only what the eye sees. */
+  eye: boolean;
   found: FoundStar | FoundCounts | FoundShares | null;
 }
 
@@ -26,7 +28,7 @@ function choose(setting: "picture" | "quantity", choice: string): void {
   }
 }
 
-export function drawPanel({ picture, layer, quantity, slice, found }: State, manifest: Manifest): void {
+export function drawPanel({ picture, layer, quantity, slice, eye, found }: State, manifest: Manifest): void {
   const last = quantity === "limit" ? null : slice;
   const journey = picture === "journey";
   choose("picture", picture);
@@ -34,6 +36,7 @@ export function drawPanel({ picture, layer, quantity, slice, found }: State, man
 
   const setting = journey ? describeLayer(layer, manifest) : describeSlices(last, manifest);
   for (const part of ["name", "value", "note", "total"] as const) element(part).textContent = setting[part];
+  if (journey && eye) element("total").textContent = "The map draws only those that the eye can see";
 
   const chart = journey
     ? layerChart(manifest, layer, found?.kind === "counts" ? found : null)

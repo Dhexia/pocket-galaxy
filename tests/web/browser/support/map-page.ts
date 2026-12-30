@@ -8,6 +8,8 @@ export class MapPage {
   /** The setting on the screen, and what the last click found. */
   readonly value: Locator;
   readonly found: Locator;
+  /** Of the stars, on the map. */
+  readonly names: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -15,6 +17,7 @@ export class MapPage {
     this.slider = page.getByRole("slider");
     this.value = page.locator("#value");
     this.found = page.locator("#found");
+    this.names = page.locator("#labels .star:visible");
   }
 
   async open(): Promise<void> {
@@ -50,9 +53,21 @@ export class MapPage {
     const label = this.page.locator("#labels span", { hasText: place });
     const { width, height } = await this.size();
     await expect.poll(async () => {
-      const [x, y] = (await label.getAttribute("style"))!.match(/-?[\d.]+(?=px)/g)!.map(Number);
+      const [x, y] = await this.#placeOf(label);
       return Math.hypot(x - width / 2, y - height / 2);
     }).toBeLessThan(1);
+  }
+
+  async #placeOf(label: Locator): Promise<number[]> {
+    return (await label.getAttribute("style"))!.match(/-?[\d.]+(?=px)/g)!.map(Number);
+  }
+
+  /** Clicks where its name says that a star is. */
+  async clickStar(name: string): Promise<void> {
+    // The names move with the next image.
+    await this.page.evaluate(() => new Promise(requestAnimationFrame));
+    const [x, y] = await this.#placeOf(this.names.getByText(name, { exact: true }));
+    await this.clickSky(x, y);
   }
 
   /** Of the map, without the panel. */

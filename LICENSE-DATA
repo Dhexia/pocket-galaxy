@@ -22,7 +22,16 @@ https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has
 been provided by national institutions, in particular the institutions
 participating in the Gaia Multilateral Agreement.
 
-Papers that the same page asks to cite:
+The file web/src/landmarks.json also holds data from two other lists:
+
+- the names of the stars: IAU Catalog of Star Names, CC BY
+  https://www.iau.org/public/themes/naming_stars/
+- the lines of the constellations, and the bright stars that Gaia lacks:
+  d3-celestial, by Olaf Frohn, BSD 3-Clause, in web/licenses/d3-celestial.txt
+  https://github.com/ofrohn/d3-celestial
+  Its stars come from XHIP, an extended Hipparcos compilation (VizieR V/137D).
+
+Papers that the page about Gaia DR4 asks to cite:
 
 Gaia Collaboration, T. Prusti et al. 2016, The Gaia mission
   https://doi.org/10.1051/0004-6361/201629272
