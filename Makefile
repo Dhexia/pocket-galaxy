@@ -52,7 +52,9 @@ survey:
 layers:
 	uv run --locked python -m pocket_galaxy.survey.layers docs/survey/layers.csv
 
-# The real extracts that the tests use. The tile comes from make fetch and make build.
+# The real extracts that the tests use. The tiles come from make fetch and make build.
 extracts:
 	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky')]"
 	cp data/site/journey/6/0.parquet tests/data/journey-6-0.parquet
+	cp data/site/science/8/1.parquet tests/data/science-8-1.parquet
+	uv run --locked python tests/generate/limits.py 'data/lsdb/dataset/*/*/*.parquet' tests/data/limits.parquet
