@@ -77,6 +77,8 @@ def fetch_partition(source: str, pixel: Pixel, columns: tuple[str, ...], folder:
     target.parent.mkdir(parents=True, exist_ok=True)
     draft = target.with_suffix(".tmp")
     with connect() as db:
+        # With less, DuckDB downloads up to three times the weight of the columns. It uses 0.3 GB.
+        db.execute("SET memory_limit = '4GB'")
         remote = source + pixel.partition
         [(rows,)] = db.execute("SELECT num_rows FROM parquet_file_metadata(?)", [remote]).fetchall()
         selected = db.read_parquet(remote).select(", ".join(columns))
