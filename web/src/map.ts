@@ -261,13 +261,14 @@ export class SkyMap {
     if (!this.#moved) return false;
     if (now - this.#plannedAt < PLAN_EVERY) return true;
     this.#plannedAt = now;
-    this.#moved = false;
     const { levels, firsts } = this.#store;
     this.#level = levelFor(this.#view, this.#canvas.width / this.#view.width, levels);
     const first = firsts[levels.indexOf(this.#level)];
     this.#inView = tilesInView(this.#view, this.#level).map((tile) => first + tile);
-    // The coarsest level always stays: it fills any gap that the finer ones leave.
-    this.#store.want([...new Set([...this.#coarsest, ...this.#inView])], now);
+    // The coarsest level comes first and always stays: it fills any gap that the finer ones leave.
+    const started = this.#store.settled(this.#coarsest);
+    this.#store.want(started ? [...new Set([...this.#coarsest, ...this.#inView])] : this.#coarsest, now);
+    this.#moved = !started;
     this.#exposureWanted = null;
     return false;
   }
