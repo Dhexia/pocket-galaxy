@@ -23,5 +23,6 @@ export default defineConfig({
   projects: [
     { name: "checks", testDir: "tests/web/browser/checks", fullyParallel: true },
     { name: "measures", testDir: "tests/web/browser/measures", workers: 1 },
+    { name: "pictures", testDir: "tests/web/browser/pictures" },
   ],
 });

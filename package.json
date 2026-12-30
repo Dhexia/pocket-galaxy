@@ -13,7 +13,8 @@
     "chromium": "playwright install chromium --no-shell",
     "test:unit": "node --test tests/web/unit/*.test.ts",
     "test:browser": "playwright test --project=checks",
-    "measure": "playwright test --project=measures"
+    "measure": "playwright test --project=measures",
+    "pictures": "playwright test --project=pictures"
   },
   "dependencies": {
     "hyparquet": "1.35.3",
