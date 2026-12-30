@@ -7,6 +7,8 @@ export default defineConfig({
   outputDir: "node_modules/.cache/playwright",
   reporter: "list",
   forbidOnly: true,
+  // Without a graphics card, a busy machine can need several seconds for the first image.
+  expect: { timeout: 15_000 },
   use: {
     baseURL: URL,
     // The full Chromium: the smaller one draws without the graphics card.
