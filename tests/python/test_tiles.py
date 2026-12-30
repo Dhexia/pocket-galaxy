@@ -189,10 +189,21 @@ def test_bounds_of_the_manifest_are_those_of_the_counts() -> None:
     assert slices == [(k, k + 1) for k in range(17)]
 
 
+def test_a_step_of_distance_never_crosses_a_layer() -> None:
+    with connect() as db:
+        edges = db.sql("""
+            SELECT distance_step(bound), distance_step(bound * 1.000001)
+            FROM (SELECT unnest(layer_bounds()) AS bound)
+        """).fetchall()
+
+    assert edges == [(12 * k, 12 * k + 1) for k in range(14)]
+
+
 def test_the_manifest_adds_up_the_sources_of_the_sky(sky: str, site: Path) -> None:
     manifest = json.loads((site / "manifest.json").read_text())
 
     assert len(manifest["layer_sources"]) == 16
+    assert manifest["points"] == {"tile_level": 4, "level": 19, "faintest": 14}
     assert sum(manifest["layer_sources"]) == manifest["sources"] == len(PARTITIONS) * SOURCES
     assert sum(manifest["layer_sources"][:15]) == sum(manifest["slice_known"])
     for last, bound in enumerate(manifest["slice_bounds"]):
@@ -211,6 +222,46 @@ def test_brightest_sources_of_all_partitions(sky: str, site: Path) -> None:
     """).fetchall()
     assert len(bright) == 10_000
     assert bright == every
+
+
+def test_the_sources_that_the_map_draws_one_by_one(sky: str, site: Path) -> None:
+    expected = duckdb.execute(f"""
+        SELECT
+            _healpix_29 >> 20 AS pixel, phot_g_mean_mag AS magnitude, bp_rp AS color,
+            if(
+                parallax_over_error > 10 AND unreliable_astrometry IS NOT true
+                    AND tentative_parallax_bias IS NOT NULL,
+                1000 / greatest(0.001, parallax - tentative_parallax_bias), NULL
+            ) AS distance
+        FROM read_parquet('{sky}dataset/*/*/*.parquet') WHERE phot_g_mean_mag < 14
+        ORDER BY pixel
+    """).fetchall()
+    found = duckdb.execute(f"""
+        SELECT pixel, magnitude / 10, color / 20, 100 * 2 ** ((distance - 0.5) / 24)
+        FROM read_parquet('{site}/points/*.parquet') ORDER BY pixel
+    """).fetchall()
+
+    # A distance is a step of 3%, and is read as the middle of its step.
+    close = [
+        (
+            pixel,
+            pytest.approx(magnitude, abs=0.0501),
+            None if color is None else pytest.approx(color, abs=0.0251),
+            None if distance is None else pytest.approx(distance, rel=0.0146),
+        )
+        for pixel, magnitude, color, distance in expected
+    ]
+    assert len(found) > 1000
+    assert found == close
+
+
+def test_a_source_is_in_the_tile_of_its_pixel_and_in_order(site: Path) -> None:
+    files = list(site.glob("points/*.parquet"))
+    assert files
+    for file in files:
+        pixels = [pixel for (pixel,) in duckdb.execute(f"SELECT pixel FROM '{file}'").fetchall()]
+        assert pixels == sorted(pixels)
+        assert {pixel // 4 ** (19 - 4) for pixel in pixels} <= {int(file.stem)}
 
 
 def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_path: Path) -> None:
@@ -254,6 +305,16 @@ def test_levels_that_disagree_stop_the_build(sky: str, tmp_path: Path) -> None:
     (tmp_path / "short.parquet").replace(counts)
 
     with pytest.raises(ValueError, match="do not hold the same number of sources"):
+        build(sky, tmp_path / "work", tmp_path / "site")
+
+
+def test_a_missing_source_stops_the_build(sky: str, tmp_path: Path) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    points = tmp_path / "work/points" / PARTITIONS[0].partition
+    duckdb.execute(f"COPY (FROM '{points}' OFFSET 1) TO '{tmp_path}/short.parquet'")
+    (tmp_path / "short.parquet").replace(points)
+
+    with pytest.raises(ValueError, match=r"\d+ sources one by one instead of \d+"):
         build(sky, tmp_path / "work", tmp_path / "site")
 
 
