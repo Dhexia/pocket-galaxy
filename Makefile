@@ -1,11 +1,11 @@
-.PHONY: check check-python check-web fetch build serve sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser fetch build serve measure-map sizes hr survey layers extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
 SOURCE = data/lsdb/
 REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010/sector_001/GaiaSource_0010_001_001.parquet
 
-check: check-python check-web
+check: check-python check-web check-browser
 
 check-python:
 	uv run --locked ruff format --check
@@ -16,7 +16,11 @@ check-python:
 check-web: node_modules/.package-lock.json
 	npm run types
 	npm run test:unit
-	npm run build
+
+check-browser: node_modules/.package-lock.json
+	uv run --locked python tests/generate/map_site.py
+	npm run chromium
+	SITE=$(CURDIR)/data/test-site npm run test:browser
 
 node_modules/.package-lock.json: package-lock.json
 	npm ci
@@ -30,6 +34,11 @@ build:
 # The map, with the tiles written by make build.
 serve: node_modules/.package-lock.json
 	npm run dev
+
+# Frames and weight of the map, on the tiles written by make build. Needs a graphics card and an idle machine.
+measure-map: node_modules/.package-lock.json
+	npm run chromium
+	npm run measure
 
 sizes:
 	uv run --locked python -m pocket_galaxy.sizes docs/column_sizes.csv
