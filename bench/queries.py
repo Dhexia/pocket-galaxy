@@ -3,7 +3,7 @@
 from math import cos, radians, sin
 from pathlib import Path
 
-from bench.cone import cover
+from pocket_galaxy.cone import cover
 from pocket_galaxy.fetch import region_pixel
 from pocket_galaxy.position import centre
 

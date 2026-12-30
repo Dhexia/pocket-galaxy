@@ -2,7 +2,7 @@ from itertools import pairwise
 
 import pytest
 
-from bench.cone import cover
+from pocket_galaxy.cone import cover
 from pocket_galaxy.fetch import Pixel, region_pixel
 from pocket_galaxy.position import centre, separation
 
