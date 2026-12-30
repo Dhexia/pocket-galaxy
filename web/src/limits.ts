@@ -7,7 +7,7 @@ const COARSEST = 6;
 export const ENOUGH = 20;
 
 /** The G magnitudes at the two ends of the colour scale. Few limits lie beyond them. */
-export const LIMIT_RANGE = [15, 18.5] as const;
+export const LIMIT_RANGE = [14, 18.5] as const;
 /** Viridis, from light to dark. Colour-blind readers can follow it, and tell the colours below from it. */
 export const RAMP = ["#fde725", "#5ec962", "#21918c", "#3b528b", "#440154"] as const;
 /** No value, a share already below one half in the first slice, and one that never falls below. */

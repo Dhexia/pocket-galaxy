@@ -53,7 +53,7 @@ measure-map: node_modules/.package-lock.json
 	npm run chromium
 	npm run measure
 
-# The pictures of the README, on the tiles written by make build.
+# The pictures of the README, on the tiles written by make build for the full sky.
 pictures: node_modules/.package-lock.json
 	npm run chromium
 	npm run pictures

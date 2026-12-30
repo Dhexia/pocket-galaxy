@@ -6,6 +6,7 @@ export const LAYERS = 16;
 export const PIXELS = 4096;
 export const TILE_DEPTH = 6;
 const FINEST = 10;
+const LARGEST_HALF_FLOAT = 65_504;
 
 export type Columns = Record<string, ArrayLike<number | bigint | null>>;
 
@@ -59,3 +60,7 @@ export function runningTotals(columns: Columns, level: number): Tile {
   }
   return { density, color };
 }
+
+/** The graphics card holds half floats, and one pixel of Omega Centauri has more sources than the largest one. */
+export const drawable = (density: Float32Array): Float32Array<ArrayBuffer> =>
+  Float32Array.from(density, (value) => Math.min(value, LARGEST_HALF_FLOAT));

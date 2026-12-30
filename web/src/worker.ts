@@ -4,7 +4,7 @@ import { centreOf } from "./healpix.ts";
 import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
 import type { Stars } from "./stars.ts";
-import { colorByte, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
+import { colorByte, drawable, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
 
 const COLOR_STEP = 0.05;
 
@@ -35,7 +35,7 @@ async function journeyTile(url: string, level: number): Promise<JourneyTile | nu
   const columns = await open(url);
   if (!columns) return null;
   const tile = runningTotals(columns, level);
-  return { ...tile, samples: sampleDensity(tile.density) };
+  return { ...tile, density: drawable(tile.density), samples: sampleDensity(tile.density) };
 }
 
 async function journeyPixel(url: string, pixel: number): Promise<PixelCounts | null> {

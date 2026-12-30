@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { LAYERS, PIXELS, readColumns, runningTotals } from "../../../web/src/tiles.ts";
+import { drawable, LAYERS, PIXELS, readColumns, runningTotals } from "../../../web/src/tiles.ts";
 
 // Built by `make build` from the partition of region 0010, which is a sixteenth of this tile.
 const TILE = new URL("../../data/journey-6-0.parquet", import.meta.url);
@@ -36,4 +36,12 @@ test("a layer adds its sources and its colour to the layers before it", () => {
   assert.equal(colors[4], 1 + 20 + 30);
   assert.equal(colors[15], colors[4]);
   assert.equal(density.reduce((sum, value) => sum + value), totals.reduce((a, b) => a + b));
+});
+
+test("the fullest pixel of the sky fits in a half float, or the graphics card would draw it black", () => {
+  // The centre of Omega Centauri, at level 10. The largest half float is 65,504.
+  const density = drawable(Float32Array.of(0, 0.5, 72_758));
+
+  assert.deepEqual([...density], [0, 0.5, 65_504]);
+  assert.ok(new Float16Array(density).every(Number.isFinite));
 });
