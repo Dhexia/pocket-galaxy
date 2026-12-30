@@ -21,7 +21,8 @@ const GALACTIC = [
 // its centre. In radians, the oval is 4 * sqrt(2) wide and half as high.
 const OVAL_WIDTH = 4 * Math.SQRT2;
 const MARGIN = 0.94;
-const MAX_SCALE = 48_000;
+// Half a second of arc in a pixel of the screen.
+const MAX_SCALE = 400_000;
 
 const clamp = (value: number, low: number, high: number): number =>
   Math.max(low, Math.min(high, value));

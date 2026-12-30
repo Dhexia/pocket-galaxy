@@ -8,6 +8,8 @@ import { lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } fr
 export interface Manifest {
   readonly sources: number;
   readonly levels: { readonly journey: readonly number[]; readonly science: readonly number[] };
+  /** The sources that can be drawn one by one: their tiles, the level of their positions, and the faintest. */
+  readonly points: { readonly tile_level: number; readonly level: number; readonly faintest: number };
   readonly layer_bounds: readonly number[];
   readonly slice_bounds: readonly number[];
   /** Over all the tiles: the sources of each layer, then those of each slice and their known distances. */

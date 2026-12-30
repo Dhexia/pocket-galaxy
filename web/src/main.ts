@@ -25,10 +25,12 @@ const PLACES = [
   { name: "Andromeda", kind: "Galaxy", target: direction(10.685, 41.269), zoom: 25 },
 ] as const;
 
-function describePosition(target: Vector | null): string {
+function describePosition(target: Vector | null, scale: number): string {
   if (!target) return "";
   const [ra, dec] = positionOf(target);
-  return `RA ${ra.toFixed(2)}°, Dec ${signed(dec)}°`;
+  // As many decimals as a pixel of the screen can tell apart.
+  const decimals = Math.max(2, Math.ceil(Math.log10((scale * Math.PI) / 180)));
+  return `RA ${ra.toFixed(decimals)}°, Dec ${signed(dec, decimals)}°`;
 }
 
 async function start(): Promise<void> {
@@ -158,7 +160,7 @@ async function start(): Promise<void> {
     if (found) element("found").scrollIntoView({ block: "nearest" });
   });
   canvas.addEventListener("pointermove", ({ offsetX, offsetY }) => {
-    element("position").textContent = describePosition(directionAt(map.view, offsetX, offsetY));
+    element("position").textContent = describePosition(directionAt(map.view, offsetX, offsetY), map.view.scale);
   });
   canvas.addEventListener("pointerleave", () => {
     element("position").textContent = "";

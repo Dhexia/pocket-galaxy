@@ -74,7 +74,7 @@ api:
 # The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.
 archive:
 	COPYFILE_DISABLE=1 tar --no-xattrs --numeric-owner -cf data/tiles.tar \
-		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json science
+		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json points science
 	shasum -a 256 data/tiles.tar > web/tiles.sha256
 
 data/tiles.tar:

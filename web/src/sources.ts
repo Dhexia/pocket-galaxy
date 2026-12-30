@@ -11,8 +11,12 @@ export interface Source {
   readonly distance: number | null;
 }
 
+/** Another list for the stars that Gaia lacks, its brightest sources, or a tile, where the values are in steps. */
+export type Origin = "other list" | "bright" | "tile";
+
 /** The same sources, ready for the graphics card. */
 export interface Sources {
+  readonly origin: Origin;
   /** Three values each: unit vector, then magnitude, colour byte and distance layer. */
   readonly directions: Float32Array<ArrayBuffer>;
   readonly looks: Float32Array<ArrayBuffer>;
@@ -23,12 +27,12 @@ export interface Sources {
 export const layerOf = (distance: number | null, bounds: readonly number[]): number =>
   distance === null ? LAYERS - 1 : bounds.filter((bound) => bound < distance).length;
 
-export function packSources(sources: readonly Source[], bounds: readonly number[]): Sources {
+export function packSources(origin: Origin, sources: readonly Source[], bounds: readonly number[]): Sources {
   const directions = new Float32Array(3 * sources.length);
   const looks = new Float32Array(3 * sources.length);
   sources.forEach(({ at, magnitude, color, distance }, i) => {
     directions.set(at, 3 * i);
     looks.set([magnitude, color === null ? 0 : colorByte(color / COLOR_STEP), layerOf(distance, bounds)], 3 * i);
   });
-  return { directions, looks, colors: sources.map(({ color }) => color), distances: sources.map(({ distance }) => distance) };
+  return { origin, directions, looks, colors: sources.map(({ color }) => color), distances: sources.map(({ distance }) => distance) };
 }
