@@ -5,6 +5,7 @@ import pytest
 
 from pocket_galaxy.database import connect
 from pocket_galaxy.survey import (
+    KnownDistances,
     Region,
     append_tile,
     check_order,
@@ -20,11 +21,14 @@ from pocket_galaxy.survey import (
 CHILD = 4 ** (29 - 9)
 
 
-def write_sources(path: Path, *sources: str) -> str:
+def write_sources(
+    path: Path, *sources: str, ruwe: str = "1.0", origin: str = "'all_source_astrometry'"
+) -> str:
     duckdb.sql(f"""
         COPY (
             SELECT healpix29, healpix29 AS _healpix_29, parallax, parallax_over_error,
-                   tentative_parallax_bias, phot_g_mean_mag, bp_rp, unreliable_astrometry
+                   tentative_parallax_bias, phot_g_mean_mag, bp_rp, unreliable_astrometry,
+                   {ruwe} AS ruwe, {origin} AS astrometry_origin
             FROM (VALUES {", ".join(sources)})
             t(healpix29, parallax, parallax_over_error, tentative_parallax_bias, phot_g_mean_mag,
               bp_rp, unreliable_astrometry)
@@ -76,7 +80,7 @@ def test_sources_outside_the_region_are_left_out(tmp_path: Path) -> None:
         assert db.execute("SELECT count(*) FROM sources").fetchone() == (1,)
 
 
-def test_known_distances_are_compared_with_the_cut_alone(tmp_path: Path) -> None:
+def test_known_distances_are_compared_with_the_usual_cuts(tmp_path: Path) -> None:
     file = write_sources(
         tmp_path / "a.parquet",
         "(0, 12.0, 50.0, -3.0, 12.0, 1.0, false)",  # 83 pc as published, 67 pc once corrected
@@ -84,12 +88,26 @@ def test_known_distances_are_compared_with_the_cut_alone(tmp_path: Path) -> None
         "(2, 12.0, 50.0, -3.0, 12.0, 1.0, true)",
         "(3, 1.0, 50.0, -0.25, 12.0, 1.0, false)",
         "(4, 12.0, 5.0, -3.0, 12.0, 1.0, false)",
+        "(5, -1.0, -50.0, -3.0, 12.0, 1.0, false)",  # as precise as the others, and false
+        ruwe="if(healpix29 = 1, NULL, 1.0)",
+        origin="if(healpix29 = 1, 'crowded_field_source', 'all_source_astrometry')",
     )
     with connect() as db:
         load_sources(db, [file], level=8, pixel=0)
 
         # Of the four sources above the cut, two are dropped. Three seem closer than 100 pc, one is.
-        assert known_distances(db) == pytest.approx((0.5, 3, 1, 0.2))
+        assert known_distances(db) == pytest.approx(
+            KnownDistances(
+                special_mode_share=1 / 6,
+                known_share=2 / 6,
+                dropped_share=2 / 4,
+                within_100_pc_cut_alone=3,
+                within_100_pc_cut_and_ruwe=2,
+                within_100_pc=1,
+                negative_per_known=1 / 2,
+                bias_effect=0.2,
+            )
+        )
 
 
 def test_limit_magnitude_needs_twenty_sources_on_both_sides(tmp_path: Path) -> None:

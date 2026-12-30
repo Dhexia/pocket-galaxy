@@ -14,8 +14,12 @@ SELECT
     parallax,
     tentative_parallax_bias,
     bp_rp,
+    ruwe,
     precise,
     known,
+    -- With the sign of the parallax reversed, only a wrong parallax passes the rule.
+    is_known(-parallax_over_error, unreliable_astrometry, tentative_parallax_bias) AS negative,
+    astrometry_origin = 'crowded_field_source' AS special_mode,
     CASE
         WHEN known THEN distance_layer(distance(parallax, tentative_parallax_bias)) ELSE 15
     END::UTINYINT AS layer,

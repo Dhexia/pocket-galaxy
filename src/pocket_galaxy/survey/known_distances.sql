@@ -1,9 +1,11 @@
--- Among the sources above the cut: the share dropped by the two other conditions, the sources closer
--- than 100 pc with the cut alone, then with all conditions, and the median effect of the bias.
+-- One row of KnownDistances. Near means closer than 100 pc.
 SELECT
-    avg((NOT known)::INTEGER),
-    count(*) FILTER (parallax - coalesce(tentative_parallax_bias, 0) > 10),
-    count(*) FILTER (known AND parallax - tentative_parallax_bias > 10),
+    avg(special_mode::INTEGER),
+    avg(known::INTEGER),
+    avg((NOT known)::INTEGER) FILTER (precise),
+    count(*) FILTER (precise AND near),
+    count(*) FILTER (precise AND near AND ruwe < 1.4),
+    count(*) FILTER (known AND near),
+    count(*) FILTER (negative) / count(*) FILTER (known),
     median(abs(parallax / (parallax - tentative_parallax_bias) - 1)) FILTER (known)
-FROM sources
-WHERE precise;
+FROM (SELECT *, parallax - coalesce(tentative_parallax_bias, 0) > 10 AS near FROM sources);

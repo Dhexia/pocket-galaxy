@@ -31,4 +31,6 @@ def test_distance_of_the_pleiades() -> None:
     error = distance**2 / 1000 * parallax_error
 
     assert members > 150
+    # The figures of the README. Without the bias, the distance would be 136.5 parsecs.
+    assert (round(distance, 1), round(error, 1)) == (135.4, 0.2)
     assert abs(distance - PUBLISHED) < 2 * hypot(error, PUBLISHED_ERROR)

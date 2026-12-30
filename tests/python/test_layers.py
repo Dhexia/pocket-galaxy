@@ -33,6 +33,15 @@ def test_a_source_two_errors_from_both_edges_stays_in_95_percent_of_cases(tmp_pa
     assert shares.one_layer_off == pytest.approx(0.0455, abs=1e-4)
 
 
+def test_errors_that_are_too_small_leave_fewer_sources_in_their_layer(tmp_path: Path) -> None:
+    files = write_source(tmp_path / "a.parquet", MIDDLE, HALF / 2.6)
+
+    shares = layer_shares(files, Pixel(8, 0))
+
+    # The edges are 2.6 published errors away, so two real ones if they are 1.3 times too small.
+    assert shares.same_layer_if_larger_errors == pytest.approx(0.9545, abs=1e-4)
+
+
 def test_a_source_on_an_edge_is_in_either_layer(tmp_path: Path) -> None:
     files = write_source(tmp_path / "a.parquet", FAR_EDGE, 0.01)
 
