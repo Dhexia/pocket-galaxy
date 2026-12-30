@@ -13,7 +13,7 @@ const placeOf = (limit: number): number => (limit - LOW) / (HIGH - LOW);
 
 export function drawLegend(): void {
   element("ramp").style.background = `linear-gradient(90deg, ${RAMP.join(", ")})`;
-  drawAxis(element("limit-ticks"), [15, 16, 17, 18].map((limit, i) => [i === 0 ? `G = ${limit}` : String(limit), placeOf(limit)]));
+  drawAxis(element("limit-ticks"), [14, 15, 16, 17, 18].map((limit, i) => [i === 0 ? `G = ${limit}` : String(limit), placeOf(limit)]));
   drawAxis(element("share-ticks"), [0, 25, 50, 75, 100].map((share) => [`${share}%`, share / 100]));
   for (const name of ["below", "never", "none"] as const) {
     const [item, key] = [make("li"), make("i")];
