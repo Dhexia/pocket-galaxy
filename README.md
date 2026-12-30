@@ -32,6 +32,7 @@ flowchart LR
 | **Refuses bad input** | The rows, their order and their place in the sky are checked. The first difference stops the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Restarts safely** | A file gets its final name once it is complete. An interrupted build resumes and gives the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Loses no row** | Every zoom level must hold the same number of sources, or the build fails. | [`test_tiles.py`](tests/python/test_tiles.py) |
+| **Agrees with an outside count** | Each pixel of level 8 has the number of sources that LSDB publishes for it. | `make verify` |
 
 The full build must fit in 1 GB of memory. This is a target, not yet a result. The [design document](docs/design.pdf) gives
 the requirements, the decisions and the alternatives that were rejected.
