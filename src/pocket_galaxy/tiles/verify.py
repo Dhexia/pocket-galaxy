@@ -21,8 +21,11 @@ def read_point_map(source: str) -> tuple[int, ...]:
 
 
 def verify(source: str, site: Path, published: Sequence[int]) -> int:
-    """Check every pixel of the partitions of the source, and give their number of sources."""
+    """Check every pixel that the source covers, and give their number of sources."""
     expected: dict[int, int] = {}
+    if source == LSDB:
+        # The whole sky, even where the list of partitions would forget one.
+        expected.update(enumerate(published))
     for partition in read_partitions(source):
         width = 4 ** (LEVEL - partition.level)
         first = partition.number * width

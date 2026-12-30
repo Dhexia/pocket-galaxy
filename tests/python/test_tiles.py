@@ -298,6 +298,16 @@ def test_tiles_that_match_the_published_map(sky: str, site: Path, published: lis
     assert verify(sky, site, published) == 2 * SOURCES
 
 
+def test_the_full_sky_leaves_no_pixel_out(
+    sky: str, site: Path, published: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("pocket_galaxy.tiles.verify.LSDB", sky)
+    published[-1] = 5  # in a partition that the list forgets
+
+    with pytest.raises(ValueError, match=r"journey: 1 pixels differ.*pixel 786431, with 0 sources"):
+        verify(sky, site, published)
+
+
 def test_a_source_in_the_wrong_pixel_is_refused(sky: str, site: Path, published: list[int]) -> None:
     first = start(PARTITIONS[0]) >> 2 * (29 - 8)
     published[first] += 1
