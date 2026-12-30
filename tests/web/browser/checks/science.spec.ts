@@ -12,6 +12,9 @@ import { countFiles } from "../support/tiles.ts";
 const LIMITS = new URL("../../../../data/test-limits.parquet", import.meta.url);
 const PLEIADES = direction(56.601, 24.114);
 
+// These checks read numbers and colours. Without a graphics card, their time goes to the flights and to large screens.
+test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1000, height: 500 } });
+
 const rgb = (hex: string): number[] => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 
 /** The colour of a limit, from 0 to 255: the ramp is straight between two of its stops. */
@@ -58,7 +61,9 @@ test("FR-02: a pixel has the limit of the second program, in the panel and in it
       colorOf(expected).forEach((value, i) => expect(Math.abs(color[i] - value)).toBeLessThanOrEqual(2));
     }).toPass({ timeout: 15_000 });
   }
-  expect(new Set(places.map(({ expected }) => expected)).size).toBeGreaterThan(5);
+  const limits = new Set(places.map(({ expected }) => expected));
+  expect(limits.size).toBeGreaterThan(5);
+  expect(limits, "a place where the limit is never reached").toContain(Infinity);
 });
 
 test("the science view reads its tiles once it is opened, and its slider reads none", async ({ page }) => {
