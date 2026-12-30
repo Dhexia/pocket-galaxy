@@ -114,9 +114,9 @@ survey:
 layers:
 	uv run --locked python -m pocket_galaxy.survey.layers docs/survey/layers.csv
 
-# The names of the stars and the lines of the constellations, on the sources that make build found bright.
+# The names of the stars and the lines of the constellations, on the sources of the site.
 landmarks:
-	uv run --locked python -m pocket_galaxy.landmarks data/site/bright.parquet web/src/landmarks.json
+	uv run --locked python -m pocket_galaxy.landmarks data/site web/src/landmarks.json
 
 # The real extracts that the tests use. The tiles come from make fetch and make build.
 extracts:

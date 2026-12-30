@@ -15,4 +15,4 @@ LISTS = Lists(
     ),
 )
 
-write_landmarks(LISTS, sys.argv[1], Path(sys.argv[2]))
+write_landmarks(LISTS, Path(sys.argv[1]), Path(sys.argv[2]))

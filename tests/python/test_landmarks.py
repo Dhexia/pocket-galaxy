@@ -6,17 +6,39 @@ import pytest
 from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import Pixel
 from pocket_galaxy.landmarks import Lists, write_landmarks
-from pocket_galaxy.position import Position, centre
+from pocket_galaxy.position import Position, centre, separation
 
 KEID, ALMACH_B, MIRACH, RED, YELLOW = (Pixel(29, n * 4**27 + 12345) for n in range(5))
+# Its magnitude is closer to that of Keid in the list, but it is 8 arcseconds further.
+STRANGER = Pixel(29, KEID.number + 4**18)
+# Fainter sources, from the tiles of those drawn one by one.
+BARNARD, DOUBLE, VARIABLE, COMPANION = (Pixel(19, n * 4**17 + 77) for n in range(5, 9))
 
 
 def shifted(place: Position, arcseconds: float) -> Position:
     return Position(place.ra, place.dec + arcseconds / 3600)
 
 
+def pixel_near(place: Position, level: int) -> Pixel:
+    """The one of this place, or a neighbour."""
+    pixels = [Pixel(0, base) for base in range(12)]
+    while True:
+        near = min(pixels, key=lambda pixel: separation(centre(pixel), place))
+        if near.level == level:
+            return near
+        pixels = [Pixel(near.level + 1, 4 * near.number + child) for child in range(4)]
+
+
+QUASAR = pixel_near(Position(187.27792, 2.05239), 19)
 # The epoch of the lists is 2000. Keid crosses 71 arcseconds until that of Gaia DR4.
 OLD_KEID = shifted(centre(KEID), 71)
+# The fastest star of all. The list gives its place of 1991.
+OLD_BARNARD = shifted(centre(BARNARD), 272)
+# The name goes to the brighter star of this pair, even if the other one is a little closer.
+TEGMINE = Position(123.053, 17.6478)
+TEGMINE_A, TEGMINE_B = (pixel_near(shifted(TEGMINE, gap), 19) for gap in (3.5, -2.9))
+TRIPLE = Position(314.7713, 4.2946)
+TRIPLE_AB, TRIPLE_C = (pixel_near(shifted(TRIPLE, gap), 19) for gap in (3.2, -7.5))
 # Gaia has its companion only in the main table, and the star itself in the one of the brightest.
 ALMACH = shifted(centre(ALMACH_B), 10)
 # Two stars that Gaia lacks, 14 arcseconds from each other.
@@ -31,13 +53,28 @@ NAMES = [
     ("Toliman", "α", "Cen", "1.35", TOLIMAN),
     ("Alasia", "_", "Ser", "7.95", Position(275.457428, -11.922682)),
     ("Geminga", "_", "Gem", "_", Position(98.475638, 17.770253)),
+    ("Barnard's Star", "_", "Oph", "9.54", OLD_BARNARD),
+    ("Tegmine", "ζ", "Cnc", "5.24", TEGMINE),
 ]
 SOURCES = [
     (KEID, 4.2, 1.01, 5.0),
+    (STRANGER, 4.4, 1.0, 900.0),
     (ALMACH_B, 5.05, 0.1, None),
     (MIRACH, 1.41, 1.8, 60.0),
     (RED, 5.0, 1.8, None),
     (YELLOW, 5.0, 1.2, None),
+]
+# Magnitude in tenths, colour in steps of 0.05 and distance in steps of 3%, as in the tiles.
+POINTS = [
+    (BARNARD, 82, 60, -138),
+    (DOUBLE, 58, 10, None),
+    (VARIABLE, 77, 10, None),
+    (COMPANION, 58, 10, None),
+    (QUASAR, 129, 10, None),
+    (TEGMINE_A, 55, 10, None),
+    (TEGMINE_B, 59, 10, None),
+    (TRIPLE_AB, 62, 10, None),
+    (TRIPLE_C, 72, 10, None),
 ]
 # Hipparcos number, V, B - V.
 KNOWN = [
@@ -48,8 +85,14 @@ KNOWN = [
     (71681, 1.35, "0.900", TOLIMAN),
     (1, 5.5, "1.500", centre(RED)),
     (2, 5.5, "1.000", centre(YELLOW)),
-    # Gaia may see it as two sources of magnitude 5.65, beyond the last one of the list.
-    (3, 4.9, "0.500", Position(50, 50)),
+    # Gaia sees it as two sources, each half as bright.
+    (3, 5.0, "0.500", centre(DOUBLE)),
+    # Gaia has two of its three stars: together, they give more than half of its light.
+    (6, 5.24, "0.500", TRIPLE),
+    # Its brightness changes. The source is at its very place.
+    (4, 5.9, "0.600", centre(VARIABLE)),
+    # Gaia has only its companion, too faint to be half of it.
+    (5, 4.8, "0.500", shifted(centre(COMPANION), 6)),
 ]
 
 
@@ -64,7 +107,7 @@ def landmarks(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         f"{name:18}{name:18}{'HR 1':13}{'x':6}{letter:6}{group} {component:5}_          "
         f"{magnitude:>5}  V  1  2 {place.ra:.6f} {place.dec:.6f} 2016-06-30 *"
         for component, (name, letter, group, magnitude, place) in zip(
-            ["", "A", "_", "A", "B", "_", "_"], NAMES, strict=True
+            ["", "A", "_", "A", "B", "_", "_", "_", "_"], NAMES, strict=True
         )
     )
     (folder / "names.txt").write_text(f"# A comment\n$ Another one\n{names}\n\n# The end\n")
@@ -92,11 +135,23 @@ def landmarks(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         rows = [(pixel.number, *look) for pixel, *look in SOURCES]
         db.executemany("INSERT INTO bright VALUES (?, ?, ?, ?)", rows)
         db.table("bright").write_parquet(str(folder / "bright.parquet"))
+        db.execute("CREATE TABLE points (pixel BIGINT, magnitude INT, color INT, distance INT)")
+        db.executemany(
+            "INSERT INTO points VALUES (?, ?, ?, ?)", [(p.number, *look) for p, *look in POINTS]
+        )
+        (folder / "points").mkdir()
+        for tile in {pixel.number >> 2 * (19 - 5) for pixel, *_ in POINTS}:
+            db.table("points").filter(f"pixel >> 28 = {tile}").write_parquet(
+                str(folder / f"points/{tile}.parquet")
+            )
+    (folder / "manifest.json").write_text(
+        json.dumps({"points": {"tile_level": 5, "level": 19}, "color_step": 0.05})
+    )
 
     target = folder / "landmarks.json"
     write_landmarks(
         Lists(f"{folder}/names.txt", f"{folder}/", f"{folder}/brightest.parquet"),
-        f"{folder}/bright.parquet",
+        folder,
         target,
     )
     written: dict[str, Any] = json.loads(target.read_text())
@@ -118,6 +173,24 @@ def test_a_name_goes_to_the_source_of_gaia_even_if_the_star_has_moved(
     assert (keid["ra"], keid["dec"]) == pytest.approx(centre(KEID), abs=1e-5)
 
 
+def test_a_faint_name_goes_to_the_closest_source_of_the_tiles(landmarks: dict[str, Any]) -> None:
+    barnard = named(landmarks, "Barnard's Star")
+
+    assert (barnard["magnitude"], barnard["distance"]) == (8.2, 1.8)
+    assert (barnard["ra"], barnard["dec"]) == pytest.approx(centre(BARNARD), abs=1e-5)
+
+
+def test_the_name_of_a_pair_goes_to_its_brighter_star(landmarks: dict[str, Any]) -> None:
+    assert named(landmarks, "Tegmine")["magnitude"] == 5.5
+
+
+def test_a_quasar_has_its_name_too(landmarks: dict[str, Any]) -> None:
+    quasar = named(landmarks, "3C 273")
+
+    assert (quasar["designation"], quasar["distance"]) == ("Quasar", None)
+    assert (quasar["ra"], quasar["dec"]) == pytest.approx(centre(QUASAR), abs=1e-5)
+
+
 def test_a_name_never_goes_to_the_companion_of_a_missing_star(landmarks: dict[str, Any]) -> None:
     almach = named(landmarks, "Almach")
 
@@ -136,7 +209,7 @@ def test_the_missing_stars_are_those_without_a_source_in_the_main_table(
     landmarks: dict[str, Any],
 ) -> None:
     # Mirach is in both tables of Gaia: it must not be drawn twice.
-    assert [star["magnitude"] for star in landmarks["missing"]] == [-0.01, 1.35, 2.1]
+    assert [star["magnitude"] for star in landmarks["missing"]] == [-0.01, 1.35, 2.1, 4.8]
 
 
 def test_the_colour_of_a_missing_star_follows_the_stars_that_have_both(
@@ -151,7 +224,16 @@ def test_names_start_from_the_brightest_and_leave_out_the_stars_that_the_map_doe
 ) -> None:
     names = [star["name"] for star in landmarks["names"]]
 
-    assert names == ["Rigil Kentaurus", "Toliman", "Mirach", "Almach", "Keid"]
+    assert names == [
+        "Rigil Kentaurus",
+        "Toliman",
+        "Mirach",
+        "Almach",
+        "Keid",
+        "Tegmine",
+        "Barnard's Star",
+        "3C 273",
+    ]
 
 
 def test_a_constellation_in_two_parts_has_one_name(landmarks: dict[str, Any]) -> None:
