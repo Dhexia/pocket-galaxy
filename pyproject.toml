@@ -19,6 +19,8 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "BLE", "ERA", "RUF"]
+# The Greek letters of the stars.
+allowed-confusables = ["α", "γ", "ο"]
 
 [tool.mypy]
 strict = true

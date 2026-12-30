@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -106,6 +106,10 @@ survey:
 
 layers:
 	uv run --locked python -m pocket_galaxy.survey.layers docs/survey/layers.csv
+
+# The names of the stars and the lines of the constellations, on the sources that make build found bright.
+landmarks:
+	uv run --locked python -m pocket_galaxy.landmarks data/site/bright.parquet web/src/landmarks.json
 
 # The real extracts that the tests use. The tiles come from make fetch and make build.
 extracts:
