@@ -15,7 +15,7 @@ folder.mkdir(parents=True, exist_ok=True)
 observed = count_observed(files)
 draw_observed(observed, folder / "observed.png")
 draw_physical(count_physical(files), folder / "physical.png")
-# ruwe is missing for the binaries that Gaia solved, so the usual cut drops them all.
+# ruwe is missing for most of the binaries that Gaia solved, so the usual cut drops them.
 panels = {
     "As observed": observed,
     "Corrected for dust": count_observed(files, dust_corrected=True),
