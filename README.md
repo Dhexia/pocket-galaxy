@@ -60,15 +60,24 @@ takes at least 10 times longer in both column engines.
 
 | Finding | Command |
 |---|---|
-| **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error alone puts 8,225 sources within 100 parsecs of the Sun. About 7 are expected. The three conditions used here leave 3. | `make survey` |
-| **Distances are lost quickly.** Around the Pleiades, most of them are unknown beyond G = 16.88, and 18% of the sources have one. In that crowded field, 0.5% do. | `make build serve`, `make survey` |
-| **The rule finds a known cluster.** The members of the Pleiades, chosen by their motion and not by their parallax, are at the distance [measured by radio](https://arxiv.org/abs/1408.6544), 136.2 ± 1.2 parsecs, within the errors. | `make check` |
+| **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error alone puts 8,225 sources within 100 parsecs of the Sun. About 6 are expected. The usual cut on the quality of the fit, `ruwe` below 1.4, still leaves 651. The three conditions used here leave 3. | `make survey` |
+| **Distances are lost quickly.** Around the Pleiades, most of them are unknown beyond G = 16.88, and 18% of the sources have one. In that crowded field, 0.5% do: 57% of its sources come from a special observing mode, which sees fainter ones and gives none of them a known distance. | `make build serve`, `make survey` |
+| **The distances agree with a known cluster.** The members of the Pleiades, chosen by their motion and not by their parallax, are at 135.4 ± 0.2 parsecs. [By radio](https://arxiv.org/abs/1408.6544), they are at 136.2 ± 1.2. | `make check` |
 
 ## Limits
 
 - A known distance means known to about 10% or better. Near and bright sources pass this test more often, so Journey does
   not show the density of the Galaxy.
-- Errors on the distance leave 87 to 91% of these sources in their true layer (`make layers`).
+- With the published errors, 87 to 91% of these sources are in their true layer, in the four regions measured. These errors
+  can be [1.3 times too small](https://arxiv.org/abs/2612.03167): the share is then 84 to 88% (`make layers`).
+- In the crowded field above, about 1.6% of the known distances are false. This is an estimate: it counts the negative
+  parallaxes that are as precise. In the three other regions, it gives 0.01% or less (`make survey`).
+- The limit magnitude is where distances are lost, not the depth of the survey. Small differences between neighbouring
+  pixels are mostly chance.
+- Nine crowded fields were [observed in a special mode](https://arxiv.org/abs/2612.06191), among them Omega Centauri and
+  the densest parts of the Magellanic Clouds. They show sources about 3 magnitudes fainter, so more of them.
+- About three million binaries have [no parallax](https://www.cosmos.esa.int/web/gaia/dr4-known-issues) in the main table.
+  They count as sources without a known distance.
 - The brightness of Journey adapts to the view, and its colours are exaggerated.
 - The page needs WebGL 2. It is tested in Chromium only.
 
