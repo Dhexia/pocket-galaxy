@@ -24,24 +24,27 @@ function colorOf(limit: number): number[] {
   return a.map((value, i) => value + (b[i] - value) * (at - stop));
 }
 
-test("FR-02: a pixel has the limit of the second program, in the panel and in its colour", async ({ page }) => {
+/** Places of the screen, once at the Pleiades, with the limit that the second program gives to their pixel. */
+async function knownLimits({ width, height }: { width: number; height: number }) {
   const { pixel, magnitude } = await readColumns(new Uint8Array(readFileSync(LIMITS)).buffer);
   const limits = new Map(Array.from(pixel, (number, row) => [Number(number), Number(magnitude[row])]));
-  await keepDrawings(page);
-  const map = new MapPage(page);
-  await map.open();
-  await map.visit("Pleiades");
-  await map.show("Known distances");
-  const { width, height } = await map.size();
   const view = zoomed(lookAt(wholeSky(width, height), PLEIADES), 16);
-
   // Left out: places outside the generated region, and those that the edge of two pixels crosses.
-  const places = [0.3, 0.4, 0.5, 0.6, 0.7].flatMap((x) => [0.35, 0.45, 0.55].flatMap((y) => {
+  return [0.3, 0.4, 0.5, 0.6, 0.7].flatMap((x) => [0.35, 0.45, 0.55].flatMap((y) => {
     const [left, top] = [Math.round(x * width), Math.round(y * height)];
     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => pixelAt(8, directionAt(view, left + i, top + j)!));
     const expected = limits.get(corners[0]);
     return expected === undefined || new Set(corners).size > 1 ? [] : [{ place: [left, top] as const, expected }];
   }));
+}
+
+test("FR-02: a pixel has the limit of the second program, in the panel and in its colour", async ({ page }) => {
+  await keepDrawings(page);
+  const map = new MapPage(page);
+  await map.open();
+  await map.visit("Pleiades");
+  await map.show("Known distances");
+  const places = await knownLimits(await map.size());
 
   for (const { place, expected } of places) {
     // Until the finest tile is drawn, a click reads a wider pixel.
@@ -87,6 +90,30 @@ test("the limit comes from the whole curve, so its chart has nothing to move", a
   await page.getByRole("button", { name: "Share known" }).click();
   await expect(map.slider).toBeEnabled();
   await expect(map.value).toHaveText("G < 17");
+});
+
+test("a click draws its pixel over the bars of the whole sky, and the chart names both", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+  await map.visit("Pleiades");
+  await map.show("Known distances");
+  const key = page.getByText("Here, where you clicked");
+  await expect(page.locator("#chart").getByText("Whole sky").first()).toBeVisible();
+  await expect(key).toBeHidden();
+
+  const { place } = (await knownLimits(await map.size())).find(({ expected }) => Number.isFinite(expected))!;
+  await expect(async () => {
+    await map.clickSky(...place);
+    await expect(page.locator("#found-value")).toContainText("G = ", { timeout: 500 });
+  }).toPass();
+  await expect(key).toBeVisible();
+  await expect(page.locator(".plot path").last()).toHaveAttribute("d", /^M/);
+  const [sky, here] = await Promise.all(["Whole sky", "Here"].map((name) =>
+    page.locator(".limit").getByText(name, { exact: true }).boundingBox()));
+  expect(sky!.x + sky!.width <= here!.x || here!.x + here!.width <= sky!.x, "the names stay apart").toBe(true);
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(key).toBeHidden();
 });
 
 test("the share up to a magnitude counts the sources of the pixel", async ({ page }) => {

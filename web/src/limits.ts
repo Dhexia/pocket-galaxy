@@ -28,8 +28,6 @@ export interface ScienceTile {
 export interface PixelShares {
   readonly limit: number | null;
   readonly shares: readonly (number | null)[];
-  /** The slices that have too few sources, and take the share of a wider pixel. */
-  readonly borrowed: readonly boolean[];
   /** The share of the sources up to each slice, then their number and that of their known distances. */
   readonly running: readonly (number | null)[];
   readonly totals: readonly number[];
@@ -147,11 +145,11 @@ export function pixelShares(
   const own = pixel % PIXELS;
   const centres = centresOf(bounds);
   const places = centres.map((_, slice) => slice * PIXELS + own);
+  // A slice with too few sources takes the share of a wider pixel.
   const shares = centres.map((_, slice) => shareOf(levels, slice, own));
   return {
     limit: limitOf(shares, centres),
     shares,
-    borrowed: places.map((at, slice) => shares[slice] !== null && levels[0].total[at] < ENOUGH),
     running: centres.map((_, slice) => shareOf(running, slice, own)),
     totals: places.map((at) => running[0].total[at]),
     known: places.map((at) => running[0].known[at]),

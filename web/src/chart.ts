@@ -10,9 +10,7 @@ interface Bar {
   /** From 0 to 1, for all the sources. */
   readonly height: number;
   /** The same for the pixel of the last click, or null without a value. */
-  readonly mark: number | null;
-  /** True when the mark is the share of a wider pixel. */
-  readonly wider: boolean;
+  readonly here: number | null;
 }
 
 export interface Chart {
@@ -39,7 +37,7 @@ export function layerChart({ layer_bounds, layer_sources }: Layers, last: number
   const own = found && heightsOf(found.totals.map((total, layer) => total - (found.totals[layer - 1] ?? 0)));
   return {
     of: "layers",
-    bars: heightsOf(layer_sources).map((height, layer) => ({ height: height ?? 1, mark: own?.[layer] ?? null, wider: false })),
+    bars: heightsOf(layer_sources).map((height, layer) => ({ height: height ?? 1, here: own?.[layer] ?? null })),
     last,
     limits: [],
     ticks: [
@@ -60,8 +58,7 @@ export function sliceChart(manifest: Slices, last: number | null, found: PixelSh
     of: "slices",
     bars: sharesOf(manifest.slice_sources, manifest.slice_known).map((share, slice) => ({
       height: share ?? 0,
-      mark: found?.shares[slice] ?? null,
-      wider: found?.borrowed[slice] ?? false,
+      here: found?.shares[slice] ?? null,
     })),
     last,
     limits: limits.map((limit) => (limit !== null && Number.isFinite(limit) ? placeOf(limit) : null)),
@@ -72,7 +69,15 @@ export function sliceChart(manifest: Slices, last: number | null, found: PixelSh
 /** Lights the bars up to a step, or to a place between two of them, and puts the cursor there. */
 export const moveCursor = (root: HTMLElement, at: number): void => root.style.setProperty("--lit", String(at + 1));
 
-/** The bars stay from one drawing to the next. Only the marks and the limits change. */
+/** The path of a pixel over the bars, each one unit wide and high. It is cut where there is no value. */
+export const lineOf = (bars: readonly Bar[]): string =>
+  bars.map(({ here }, step) => {
+    if (here === null) return "";
+    const starts = (bars[step - 1]?.here ?? null) === null;
+    return `${starts ? "M" : "L"}${step} ${1 - here}H${step + 1}`;
+  }).join("");
+
+/** The bars stay from one drawing to the next. Only the line of the pixel and the limits change. */
 export function drawChart(root: HTMLElement, { of, bars, last, limits, ticks }: Chart): void {
   const plot = root.querySelector(".plot")!;
   if (!root.classList.contains(of)) {
@@ -85,22 +90,27 @@ export function drawChart(root: HTMLElement, { of, bars, last, limits, ticks }: 
     const lit = make("div", "lit");
     lit.append(...row());
     plot.replaceChildren(...row(), lit, make("b", "cursor"));
+    // Drawn twice: the first path is the edge of the second.
+    plot.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${bars.length} 1" preserveAspectRatio="none"><path/><path/></svg>`);
     root.style.setProperty("--steps", String(bars.length));
     drawAxis(root.querySelector(".axis")!, ticks);
   }
   root.className = last === null ? `${of} whole` : of;
 
-  plot.querySelectorAll("u, .limit").forEach((old) => old.remove());
-  bars.forEach(({ mark, wider }, step) => {
-    if (mark === null) return;
-    const own = make("u", wider ? "wider" : "");
-    own.style.bottom = `${100 * mark}%`;
-    plot.children[step].append(own);
-  });
-  limits.forEach((at, i) => {
-    if (at === null) return;
-    const line = make("span", i === 0 ? "limit" : "limit own");
-    line.style.left = `${100 * at}%`;
-    plot.append(line);
-  });
+  const line = lineOf(bars);
+  root.classList.toggle("clicked", line !== "");
+  plot.querySelectorAll("path").forEach((path) => path.setAttribute("d", line));
+
+  plot.querySelectorAll(".limit").forEach((old) => old.remove());
+  const [sky = null, here = null] = limits;
+  // Each name is on the outer side of its line, so that the two never meet.
+  const skyFirst = sky !== null && here !== null && sky <= here;
+  const hereFirst = sky !== null && here !== null && here < sky;
+  for (const [at, name, own, first] of [[sky, "Whole sky", "", skyFirst], [here, "Here", " own", hereFirst]] as const) {
+    if (at === null) continue;
+    const limit = make("span", `limit${own}${first ? " first" : ""}`);
+    limit.append(make("em", "", name));
+    limit.style.left = `${100 * at}%`;
+    plot.append(limit);
+  }
 }

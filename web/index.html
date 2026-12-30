@@ -31,10 +31,13 @@
           <input id="slider" type="range" min="0">
           <div class="plot" aria-hidden="true"></div>
           <div class="axis" aria-hidden="true"></div>
+          <p class="key"><span>Whole sky</span><span>Here, where you clicked</span></p>
         </div>
+        <p class="how" data-picture="science" hidden>Each bar is a slice of brightness, from bright sources on the left to faint ones on the right. Its height is the share of known distances.</p>
         <p id="total"></p>
         <p class="legend" data-picture="journey">The striped bar holds the sources without a known distance. It is not to scale.</p>
         <div class="legend" data-picture="science" hidden>
+          <h2>Colour on the map</h2>
           <div id="ramp"><i id="ramp-mark" hidden></i></div>
           <div id="limit-ticks" class="axis" data-quantity="limit"></div>
           <div id="share-ticks" class="axis" data-quantity="share" hidden></div>
@@ -69,7 +72,7 @@
           <p data-picture="journey">Each point is a pixel of the sky. It is brighter where Gaia saw more sources, and it takes their mean colour, exaggerated to be visible. The brightness adapts to what is on the screen, like a camera.</p>
           <p data-picture="journey">A distance is used only when it is known to about 10% or better. Near and bright sources pass this test more often, so the map does not show the density of the Galaxy.</p>
           <p data-picture="journey">At 200 parsecs, stripes appear below the Galactic centre. Many of these sources hardly move across the sky, like the distant ones of the bulge: their distances are most likely false.</p>
-          <p data-picture="science" hidden>Sources are sorted into 18 slices of magnitude, one bar each. The limit is where the share of known distances first falls below one half, on a straight line between the centres of two slices. A slice with fewer than 20 sources takes the share of a wider pixel. Small differences between neighbouring pixels are mostly chance.</p>
+          <p data-picture="science" hidden>Sources are sorted into 18 slices of magnitude, one bar each. The limit is where the share of known distances first falls below one half, on a straight line between the centres of two slices. A slice with fewer than 20 sources takes the share of a wider pixel, and the line of a pixel is cut where even that one has too few. Small differences between neighbouring pixels are mostly chance.</p>
           <p data-picture="science" hidden>A distance is known when its parallax is more than ten times its error, when its measurement is not flagged as unreliable, and when its bias is published. Two special pipelines publish no bias: one for crowded fields, one for the surroundings of other sources.</p>
           <p>The sky is drawn in Galactic coordinates, with the Hammer projection. The position under the pointer is in the ICRS frame, at epoch J2017.5.</p>
           <p>Nine crowded fields were observed in a special mode, among them Omega Centauri and the densest parts of the Magellanic Clouds. They show sources about 3 magnitudes fainter, so more of them.</p>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { layerChart, sliceChart } from "../../../web/src/chart.ts";
+import { layerChart, lineOf, sliceChart } from "../../../web/src/chart.ts";
 import { SLICES } from "../../../web/src/limits.ts";
 import { LAYERS } from "../../../web/src/tiles.ts";
 
@@ -23,13 +23,12 @@ test("a pixel is next to its own fullest layer, and the sources without a distan
 
   assert.equal(last, 3);
   assert.deepEqual(bars.map(({ height }) => height), fill(LAYERS, { 0: 0.25, 1: 1, 15: 1 }));
-  assert.deepEqual(bars.map(({ mark }) => mark), [0.25, 0, 1, ...Array(12).fill(0), null]);
+  assert.deepEqual(bars.map(({ here }) => here), [0.25, 0, 1, ...Array(12).fill(0), null]);
 });
 
 test("the line of a limit is where the bars cross one half", () => {
   const found = {
-    limit: 17, shares: fill(SLICES, { 9: 1 }), borrowed: [...Array(SLICES)].map((_, slice) => slice === 9),
-    running: [], totals: [], known: [],
+    limit: 17, shares: fill(SLICES, { 9: 1 }), running: [], totals: [], known: [],
   };
   const { bars, last, limits } = sliceChart(SKY, null, found);
 
@@ -37,7 +36,13 @@ test("the line of a limit is where the bars cross one half", () => {
   // One half is between the centres of slices 2 and 3, so at their common edge. G = 17 starts slice 10.
   assert.deepEqual(limits, [3 / SLICES, 10 / SLICES]);
   assert.equal(bars[0].height, 0, "a slice needs 20 sources");
-  assert.deepEqual([bars[9].mark, bars[9].wider, bars[8].wider], [1, true, false]);
+  assert.deepEqual([bars[8].here, bars[9].here], [0, 1]);
   assert.deepEqual(sliceChart(SKY, null, { ...found, limit: Infinity }).limits, [3 / SLICES, null]);
   assert.deepEqual(sliceChart(SKY, 5, found).limits, [], "a share has no limit to show");
+});
+
+test("the line of a pixel is flat over each bar, and cut where there is no value", () => {
+  const bars = [0.25, 1, null, null, 0].map((here) => ({ height: 0.5, here }));
+  assert.equal(lineOf(bars), "M0 0.75H1L1 0H2M4 1H5");
+  assert.equal(lineOf(bars.map(({ height }) => ({ height, here: null }))), "", "nothing before a click");
 });
