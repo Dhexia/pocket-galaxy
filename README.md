@@ -32,7 +32,7 @@ flowchart LR
 | **Refuses bad input** | The rows, their order and their place in the sky are checked. The first difference stops the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Restarts safely** | A file gets its final name once it is complete. An interrupted build resumes and gives the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Loses no row** | Every zoom level must hold the same number of sources, or the build fails. | [`test_tiles.py`](tests/python/test_tiles.py) |
-| **Agrees with an outside count** | Each pixel of level 8 has the number of sources that LSDB publishes for it. | `make verify` |
+| **Agrees with a published count** | Each pixel of level 8 has the number of sources that LSDB publishes for its copy. | `make verify` |
 
 The full build must fit in 1 GB of memory. This is a target, not yet a result: `make build-1gb` runs it in a container
 with that limit, and prints the peak. The [design document](docs/design.pdf) gives the requirements, the decisions and the
@@ -40,14 +40,15 @@ alternatives that were rejected.
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/), Node 26 and make.
+You need [uv](https://docs.astral.sh/uv/) (tested with 0.12), Node 26 and make.
 
 ```sh
 make fetch build serve
 ```
 
 This downloads the region, builds its tiles and prints the address of the map. `make check` runs the linters, the types
-and the tests, like the CI. The tests need no network once the tools are installed.
+and the tests, like the CI. Its first run downloads Chromium. On Linux, `npx playwright install-deps chromium` adds the
+system libraries that Chromium may lack. Once the tools are installed, the tests need no network.
 
 ## Next: when a database is needed
 
@@ -63,6 +64,11 @@ takes at least 10 times longer in both column engines.
 | **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error alone puts 8,225 sources within 100 parsecs of the Sun. About 6 are expected. The usual cut on the quality of the fit, `ruwe` below 1.4, still leaves 651. The three conditions used here leave 3. | `make survey` |
 | **Distances are lost quickly.** Around the Pleiades, most of them are unknown beyond G = 16.88, and 18% of the sources have one. In that crowded field, 0.5% do: 57% of its sources come from a special observing mode, which sees fainter ones and gives none of them a known distance. | `make build serve`, `make survey` |
 | **The distances agree with a known cluster.** The members of the Pleiades, chosen by their motion and not by their parallax, are at 135.4 ± 0.2 parsecs. [By radio](https://arxiv.org/abs/1408.6544), they are at 136.2 ± 1.2. | `make check` |
+
+A known distance also tells how much light a source really gives off. This is the Hertzsprung-Russell diagram of one file
+of the catalogue, just south of the Pleiades. It is made with the same rule as the map (`make hr`).
+
+<img src="docs/hr.png" width="450" alt="Luminosity of 57,984 sources against their temperature: the main sequence, with the Sun on it, the giants above and a few white dwarfs below">
 
 ## Limits
 
