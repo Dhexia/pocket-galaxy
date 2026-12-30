@@ -1,10 +1,12 @@
 import "./style.css";
+import { moveCursor } from "./chart.ts";
 import { count, signed } from "./describe.ts";
 import { element, make } from "./dom.ts";
 import { listen } from "./gestures.ts";
 import { direction, positionOf, type Vector } from "./healpix.ts";
 import { drawLegend } from "./legend.ts";
-import { SkyMap, type Manifest } from "./map.ts";
+import { SkyMap, type Manifest, type PictureName } from "./map.ts";
+import { still } from "./motion.ts";
 import { drawPanel, type State } from "./panel.ts";
 import { LAYERS } from "./tiles.ts";
 import { directionAt, placeOf } from "./view.ts";
@@ -47,6 +49,7 @@ async function start(): Promise<void> {
     document.body.classList.toggle("ready", map[shown].ready);
     document.body.classList.toggle("science", shown === "science");
     document.body.classList.toggle("far", map[shown].level === manifest.levels[shown][0]);
+    moveCursor(element("chart"), map[shown].at);
     PLACES.forEach(({ target }, i) => put(labels[i], target));
     drawPin();
   });
@@ -55,7 +58,6 @@ async function start(): Promise<void> {
     Object.assign(state, changes);
     if (state.picture === "journey") map.journey.limit = state.layer;
     else map.science.upTo = state.quantity === "limit" ? null : state.slice;
-    map.open(state.picture);
     drawPanel(state, manifest);
     drawPin();
   };
@@ -63,19 +65,43 @@ async function start(): Promise<void> {
   drawLegend();
   change({});
 
-  for (const button of document.querySelectorAll<HTMLElement>("button[data-picture]")) {
-    button.addEventListener("click", () => change({ picture: button.dataset.picture as State["picture"], found: null }));
+  let turns = 0;
+  for (const tab of document.querySelectorAll<HTMLElement>("button[data-picture]")) {
+    const picture = tab.dataset.picture as PictureName;
+    // The other view gets ready as soon as the visitor comes near its name.
+    for (const event of ["pointerenter", "focus"]) tab.addEventListener(event, () => map.prepare(picture));
+    tab.addEventListener("click", async () => {
+      const turn = ++turns;
+      if (picture === state.picture) return;
+      tab.ariaBusy = "true";
+      await map.prepare(picture);
+      tab.ariaBusy = null;
+      if (turn !== turns) return;
+      const open = (): void => {
+        change({ picture, found: null });
+        map.open(picture);
+      };
+      if (still.matches || !document.startViewTransition) open();
+      else document.startViewTransition(open);
+    });
   }
   for (const button of document.querySelectorAll<HTMLElement>("button[data-quantity]")) {
     button.addEventListener("click", () => change({ quantity: button.dataset.quantity as State["quantity"] }));
   }
-  // A click on the step where the slider already is changes nothing for it, but leaves the limit magnitude.
-  for (const event of ["input", "click"]) {
-    slider.addEventListener(event, () => {
-      const step = Number(slider.value);
-      change(state.picture === "journey" ? { layer: step } : { quantity: "share", slice: step });
-    });
-  }
+  // The map follows a pointer between two steps, then settles on the nearest one. Keys go step by step.
+  slider.addEventListener("pointerdown", () => (slider.step = "any"));
+  slider.addEventListener("keydown", () => (slider.step = "1"));
+  slider.addEventListener("input", () => {
+    const at = Number(slider.value);
+    const journey = state.picture === "journey";
+    change({ [journey ? "layer" : "slice"]: Math.round(at) });
+    if (journey) map.journey.limit = at;
+    else map.science.upTo = at;
+  });
+  slider.addEventListener("change", () => {
+    slider.value = String(Math.round(Number(slider.value)));
+    change({});
+  });
   for (const place of PLACES) {
     const [item, button] = [make("li"), make("button")];
     button.append(make("span", "", place.name), " ", make("small", "", place.kind));

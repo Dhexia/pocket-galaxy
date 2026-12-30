@@ -40,12 +40,14 @@ export function drawPanel({ picture, layer, quantity, slice, found }: State, man
     : sliceChart(manifest, last, found?.kind === "shares" ? found : null);
   drawChart(element("chart"), chart);
   const slider = element<HTMLInputElement>("slider");
-  // Moving the slider leaves the limit magnitude for the share, so it always speaks of the share.
-  const step = journey ? setting : describeSlices(slice, manifest);
+  const step = journey ? layer : slice;
   slider.max = String(chart.bars.length - 1);
-  slider.value = String(journey ? layer : slice);
-  slider.ariaLabel = step.name;
-  slider.ariaValueText = `${step.value} ${step.note}`.trim();
+  // Under a finger, the slider stays where it is between two steps.
+  if (Math.round(Number(slider.value)) !== step) slider.value = String(step);
+  // The limit comes from the whole curve: there is nothing to choose.
+  slider.disabled = chart.last === null;
+  slider.ariaLabel = setting.name;
+  slider.ariaValueText = `${setting.value} ${setting.note}`.trim();
 
   if (found?.kind === "shares") markLegend(quantity, last === null ? found.limit : found.running[last]);
   else markLegend(quantity, null);

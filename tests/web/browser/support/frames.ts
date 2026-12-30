@@ -54,6 +54,19 @@ export async function recordLight(page: Page, action: () => Promise<void>): Prom
   });
 }
 
+/** How many times the light of the whole screen turns back, by more than the eye forgives: a flicker. */
+export function turnsOf(frames: readonly Frame[]): number {
+  const lights = frames.map((frame) => frame.reduce((sum, light) => sum + light, 0) / frame.length);
+  let [turns, way, edge] = [0, 0, lights[0]];
+  for (const light of lights) {
+    // From the last extreme, a small step back is not a turn.
+    if (way * (light - edge) >= 0) edge = light;
+    else if (Math.abs(light - edge) > 0.01 * edge) [turns, way, edge] = [turns + 1, -way, light];
+    if (way === 0) way = Math.sign(light - lights[0]);
+  }
+  return turns;
+}
+
 /** Among the blocks lit at both ends of a recording, the share of their light that the darkest moment keeps. */
 export function darkestMoment(frames: readonly Frame[], lit: number): { blocks: number; kept: number } {
   const [first, last] = [frames[0], frames.at(-1)!];

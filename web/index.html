@@ -17,13 +17,13 @@
       </header>
       <div class="tabs" role="group" aria-label="View">
         <button data-picture="journey" aria-pressed="true">Journey</button>
-        <button data-picture="science" aria-pressed="false">Science</button>
+        <button data-picture="science" aria-pressed="false">Known distances</button>
       </div>
 
-      <section>
-        <div class="pair" role="group" aria-label="Quantity" data-picture="science" hidden>
-          <button data-quantity="limit" aria-pressed="true">Limit magnitude</button>
-          <button data-quantity="share" aria-pressed="false">Share known</button>
+      <section id="setting">
+        <div class="choices" role="group" aria-label="Quantity" data-picture="science" hidden>
+          <button data-quantity="limit" aria-pressed="true">Limit magnitude <small>How faint before most distances are lost</small></button>
+          <button data-quantity="share" aria-pressed="false">Share known <small>How many distances are known, down to a magnitude you choose</small></button>
         </div>
         <h2 id="name"></h2>
         <p class="setting"><strong id="value"></strong> <span id="note"></span></p>
@@ -58,7 +58,7 @@
         </div>
       </section>
 
-      <section>
+      <section id="where">
         <h2>Places</h2>
         <ul id="places"></ul>
       </section>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { keepDrawings, recordLight, turnsOf } from "../support/frames.ts";
 import { MapPage } from "../support/map-page.ts";
 import { countFiles } from "../support/tiles.ts";
 
@@ -43,10 +44,68 @@ test("the chart is the slider: it follows the pointer, then the arrows", async (
   await page.keyboard.press("ArrowRight");
   await expect(map.value).toHaveText("283 pc");
 
-  await map.show("Science");
-  await expect(map.value).toContainText("G = ");
+  await map.show("Known distances");
+  await page.getByRole("button", { name: "Share known" }).click();
   await page.mouse.click(...await map.bar(9, 18));
   await expect(map.value).toHaveText("G < 17");
+});
+
+test("the map follows the pointer between two steps, then settles on the nearest one", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+  const [x, y] = await map.bar(8, 16);
+  const [next] = await map.bar(9, 16);
+
+  await page.mouse.move(...await map.bar(12, 16));
+  await page.mouse.down();
+  await page.mouse.move(x + 0.3 * (next - x), y, { steps: 5 });
+  expect(Number(await map.slider.inputValue())).toBeCloseTo(8.3, 1);
+  await page.mouse.up();
+
+  await expect(map.slider).toHaveValue("8");
+  await expect(map.value).toHaveText("1,600 pc");
+});
+
+test("the sky does not flicker while the slider moves, and the panel stays in place", async ({ page }) => {
+  await keepDrawings(page);
+  const map = new MapPage(page);
+  await map.open();
+  const places = page.getByRole("heading", { name: "Places" });
+  const before = await places.boundingBox();
+  const [y, from, to] = [(await map.bar(0, 16))[1], (await map.bar(14, 16))[0], (await map.bar(2, 16))[0]];
+
+  await page.mouse.move(from, y);
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  const heights = new Set<number>();
+  const frames = await recordLight(page, async () => {
+    for (let i = 1; i <= 40; i++) {
+      await page.mouse.move(from + ((to - from) * i) / 40, y);
+      await page.waitForTimeout(30);
+      heights.add((await places.boundingBox())!.y);
+    }
+  });
+
+  // Fewer sources, but a brighter exposure: the light can turn once.
+  expect(turnsOf(frames)).toBeLessThanOrEqual(1);
+  expect([...heights]).toEqual([before!.y]);
+});
+
+test("the two views melt into each other, and the next one gets ready under the pointer", async ({ page }) => {
+  const map = new MapPage(page);
+  const tiles = countFiles(page, /science\//);
+  await map.open();
+
+  await map.tab("Known distances").hover();
+  await expect.poll(tiles).toBe(12);
+  await expect(page.locator("body")).not.toHaveClass(/science/);
+
+  const melts = page.waitForFunction(() => document.getAnimations().some(
+    ({ effect }) => (effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition"),
+  ));
+  await map.tab("Known distances").click();
+  await melts;
+  await expect(page.locator("body")).toHaveClass(/science/);
 });
 
 test("a visitor without a pointer can go to a place and read it", async ({ page }) => {

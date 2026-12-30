@@ -92,6 +92,7 @@ svg {
 }
 
 .icon:hover,
+.choices button:hover,
 #places button:hover {
   background: var(--raised);
 }
@@ -131,6 +132,7 @@ h2 {
 #total,
 #found p,
 .legend,
+.choices small,
 #places small,
 footer {
   font-size: 13px;
@@ -153,51 +155,73 @@ dd,
 }
 
 .tabs button {
+  position: relative;
   height: 40px;
   margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
   font-weight: 500;
   color: var(--soft);
 }
 
 .tabs button:hover,
-.pair button:hover,
-.tabs [aria-pressed="true"],
-.pair [aria-pressed="true"] {
+.tabs [aria-busy="true"],
+.tabs [aria-pressed="true"] {
   color: var(--ink);
 }
 
-.tabs [aria-pressed="true"] {
-  border-color: var(--ink);
+.tabs [aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ink);
+  view-transition-name: tab;
 }
 
-.pair {
+.choices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 2px;
-  margin-bottom: 16px;
+  gap: 2px;
+  margin: 0 -8px 20px;
+}
+
+.choices button {
+  position: relative;
+  padding: 8px 8px 8px 34px;
   border-radius: 6px;
-  background: var(--raised);
-}
-
-.pair button {
-  height: 32px;
-  border-radius: 4px;
-  font-size: 13px;
   font-weight: 500;
-  color: var(--soft);
+  text-align: left;
 }
 
-.pair [aria-pressed="true"] {
-  background: var(--surface);
-  box-shadow: 0 1px 2px #0003;
+.choices button::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--soft);
+  border-radius: 50%;
+}
+
+.choices [aria-pressed="true"]::before {
+  border: 5px solid var(--ink);
+}
+
+.choices small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
 }
 
 .setting {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: start;
   gap: 0 8px;
+  /* Two lines, so that a longer text does not push the chart down. */
+  min-height: 52px;
   margin-bottom: 16px;
 }
 
@@ -227,6 +251,10 @@ dd,
   appearance: none;
   cursor: ew-resize;
   touch-action: pan-y;
+}
+
+#chart input:disabled {
+  cursor: default;
 }
 
 #chart input::-webkit-slider-thumb {
@@ -262,14 +290,30 @@ dd,
   --fill: var(--off);
 }
 
-.bar.on {
-  --fill: var(--ink);
-}
-
 .bar i {
   width: 100%;
   min-height: 1px;
   background: var(--fill);
+}
+
+/* The same bars over the others, cut where the map stops */
+.lit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  clip-path: inset(0 calc(100% - 100% * var(--lit) / var(--steps)) 0 0);
+}
+
+.lit .bar {
+  --fill: var(--ink);
+}
+
+.whole .lit {
+  clip-path: none;
+}
+
+.whole .cursor {
+  display: none;
 }
 
 /* The sources without a distance */
@@ -290,26 +334,30 @@ dd,
   background: color-mix(in srgb, var(--mark) 45%, var(--surface));
 }
 
-.bar.last::before,
-.bar.last::after {
-  content: "";
+.cursor {
   position: absolute;
-  background: var(--mark);
-}
-
-.bar.last::before {
-  right: -1px;
+  left: calc(100% * var(--lit) / var(--steps));
   top: 0;
   bottom: -5px;
   width: 2px;
+  margin-left: -1px;
+  background: var(--mark);
 }
 
-.bar.last::after {
-  right: -5px;
+.cursor::before {
+  content: "";
+  position: absolute;
+  left: -4px;
   top: -5px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  background: var(--mark);
+  transition: scale 0.15s;
+}
+
+#chart:has(input:active) .cursor::before {
+  scale: 1.5;
 }
 
 .limit {
@@ -380,6 +428,7 @@ dd,
 }
 
 #total {
+  min-height: 40px;
   margin-top: 8px;
 }
 
@@ -644,6 +693,60 @@ nav button:focus-visible {
 
   .far #labels {
     display: none;
+  }
+}
+
+/* From one view to the other: what stays moves, the rest fades. */
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Words fade one after the other: over each other, nobody could read them. */
+::view-transition-old(.words) {
+  animation-duration: 0.2s;
+}
+
+::view-transition-new(.words) {
+  animation-duration: 0.3s;
+  animation-delay: 0.25s;
+}
+
+/* On a phone, the parts of a scrolled panel would pass over the map. */
+@media (min-width: 801px) {
+  #setting,
+  #chart,
+  #total,
+  #found,
+  #where {
+    view-transition-class: words;
+  }
+
+  #setting {
+    view-transition-name: setting;
+  }
+
+  #chart {
+    view-transition-name: chart;
+  }
+
+  #total {
+    view-transition-name: total;
+  }
+
+  #found {
+    view-transition-name: found;
+  }
+
+  #where {
+    view-transition-name: where;
   }
 }
 

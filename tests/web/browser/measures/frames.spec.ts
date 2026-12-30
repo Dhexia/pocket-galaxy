@@ -4,7 +4,7 @@ import { recordGaps } from "../support/frames.ts";
 import { MapPage } from "../support/map-page.ts";
 
 const LIMIT = 25;
-const VIEWS = [{ view: "Journey", steps: 15 }, { view: "Science", steps: 18 }] as const;
+const VIEWS = [{ view: "Journey", steps: 15 }, { view: "Known distances", steps: 18 }] as const;
 const SCREENS = [
   { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
   { viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 },
@@ -22,7 +22,7 @@ for (const screen of SCREENS) {
         const map = new MapPage(page);
         await map.open();
         await map.show(view);
-        if (view === "Science") await page.getByRole("button", { name: "Share known" }).click();
+        if (view === "Known distances") await page.getByRole("button", { name: "Share known" }).click();
 
         const gaps = await recordGaps(page, async () => {
           await page.mouse.move(...await map.middle());
