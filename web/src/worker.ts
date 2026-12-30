@@ -1,10 +1,28 @@
 // Reads and decodes the files away from the thread that draws.
 import { sampleDensity } from "./exposure.ts";
 import { centreOf } from "./healpix.ts";
-import type { Answer, BrightSources, LoadedTile, PixelCounts, Request } from "./reader.ts";
-import { colorByte, LAYERS, PIXELS, readColumns, runningTotals, type Columns } from "./tiles.ts";
+import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
+import type { Answer, Request } from "./reader.ts";
+import type { Stars } from "./stars.ts";
+import { colorByte, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
 
 const COLOR_STEP = 0.05;
+
+export interface JourneyTile extends Tile {
+  readonly samples: Float32Array;
+}
+
+/** Totals of a pixel up to each layer, and their mean BP - RP in magnitudes. */
+export interface PixelCounts {
+  readonly totals: readonly number[];
+  readonly colors: readonly (number | null)[];
+}
+
+export interface BrightSources extends Stars {
+  readonly colors: readonly (number | null)[];
+  /** In parsecs, or null when the distance is not known to about 10%. */
+  readonly distances: readonly (number | null)[];
+}
 
 async function open(url: string): Promise<Columns | null> {
   const answer = await fetch(url);
@@ -13,14 +31,14 @@ async function open(url: string): Promise<Columns | null> {
   return readColumns(await answer.arrayBuffer());
 }
 
-async function loadTile(url: string, level: number): Promise<LoadedTile | null> {
+async function journeyTile(url: string, level: number): Promise<JourneyTile | null> {
   const columns = await open(url);
   if (!columns) return null;
   const tile = runningTotals(columns, level);
   return { ...tile, samples: sampleDensity(tile.density) };
 }
 
-async function countPixel(url: string, pixel: number): Promise<PixelCounts | null> {
+async function journeyPixel(url: string, pixel: number): Promise<PixelCounts | null> {
   const columns = await open(url);
   if (!columns) return null;
   // At level 10, a density is a number of sources.
@@ -32,7 +50,7 @@ async function countPixel(url: string, pixel: number): Promise<PixelCounts | nul
   };
 }
 
-async function loadBright(url: string, bounds: readonly number[]): Promise<BrightSources | null> {
+async function brightSources(url: string, bounds: readonly number[]): Promise<BrightSources | null> {
   const columns = await open(url);
   if (!columns) return null;
   const { _healpix_29: places, magnitude, color, distance } = columns;
@@ -49,18 +67,28 @@ async function loadBright(url: string, bounds: readonly number[]): Promise<Brigh
   return { directions, looks, colors: numbers(color), distances: numbers(distance) };
 }
 
-function answer(request: Request): Promise<LoadedTile | PixelCounts | BrightSources | null> {
-  if (request.kind === "tile") return loadTile(request.url, request.level);
-  if (request.kind === "pixel") return countPixel(request.url, request.pixel);
-  return loadBright(request.url, request.bounds);
+async function scienceTile(url: string, level: number, bounds: readonly number[]): Promise<ScienceTile | null> {
+  const columns = await open(url);
+  return columns && limitTile(columns, level, bounds);
 }
 
-self.addEventListener("message", async ({ data }: MessageEvent<{ id: number; request: Request }>) => {
+async function sciencePixel(
+  url: string, level: number, pixel: number, bounds: readonly number[],
+): Promise<PixelShares | null> {
+  const columns = await open(url);
+  return columns && pixelShares(columns, level, pixel, bounds);
+}
+
+const work = { journeyTile, journeyPixel, brightSources, scienceTile, sciencePixel };
+export type Work = typeof work;
+
+self.addEventListener("message", async ({ data: { id, name, parameters } }: MessageEvent<Request>) => {
   let message: Answer;
   try {
-    message = { id: data.id, result: await answer(data.request) };
+    const task = work[name] as (...parameters: readonly unknown[]) => ReturnType<Work[typeof name]>;
+    message = { id, result: await task(...parameters) };
   } catch (error) {
-    message = { id: data.id, error: String(error) };
+    message = { id, error: String(error) };
   }
   const result = "result" in message ? message.result : null;
   const transfer = Object.values(result ?? {}).flatMap((part) => (ArrayBuffer.isView(part) ? [part.buffer as ArrayBuffer] : []));

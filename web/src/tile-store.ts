@@ -1,5 +1,4 @@
 import { Atlas } from "./atlas.ts";
-import type { LoadedTile } from "./reader.ts";
 import { PIXELS, TILE_DEPTH } from "./tiles.ts";
 
 const FADE = 400;
@@ -7,33 +6,34 @@ const RETRY_AFTER = 5000;
 const FILES_AT_ONCE = 12;
 const UPLOADS_PER_FRAME = 3;
 
-type State =
+type State<T, K> =
   | { readonly kind: "reading" }
   | { readonly kind: "absent" }
   | { readonly kind: "failed"; readonly until: number }
-  | { readonly kind: "read"; readonly tile: LoadedTile }
-  | { readonly kind: "placed"; readonly samples: Float32Array; readonly since: number };
+  | { readonly kind: "read"; readonly tile: T }
+  | { readonly kind: "placed"; readonly kept: K; readonly since: number };
 
-interface Actions {
-  readonly read: (level: number, tile: number) => Promise<LoadedTile | null>;
-  readonly upload: (slot: number, tile: LoadedTile) => void;
+interface Actions<T, K> {
+  readonly read: (level: number, tile: number) => Promise<T | null>;
+  /** Gives back what to keep of the tile. */
+  readonly upload: (slot: number, tile: T) => K;
   /** Called when a tile has arrived, or can be asked for again. */
   readonly wake: () => void;
 }
 
 /** Reads the tiles in view, and keeps in the graphics memory as many as it can hold. */
-export class TileStore {
+export class TileStore<T, K = void> {
   readonly levels: readonly number[];
   /** Tiles are numbered from one level to the next. This is the first number of each level. */
   readonly firsts: readonly number[];
   readonly count: number;
   readonly #atlas: Atlas;
-  readonly #actions: Actions;
-  readonly #states = new Map<number, State>();
+  readonly #actions: Actions<T, K>;
+  readonly #states = new Map<number, State<T, K>>();
   #wanted: readonly number[] = [];
   #reading = 0;
 
-  constructor(levels: readonly number[], slots: number, actions: Actions) {
+  constructor(levels: readonly number[], slots: number, actions: Actions<T, K>) {
     const counts = levels.map((level) => 12 * 4 ** (level - TILE_DEPTH));
     this.levels = levels;
     this.firsts = counts.map((_, i) => counts.slice(0, i).reduce((a, b) => a + b, 0));
@@ -58,8 +58,7 @@ export class TileStore {
       if (left-- === 0) return true;
       const slot = this.#atlas.place(id);
       if (slot === undefined) return false;
-      this.#actions.upload(slot, state.tile);
-      this.#states.set(id, { kind: "placed", samples: state.tile.samples, since: now });
+      this.#states.set(id, { kind: "placed", kept: this.#actions.upload(slot, state.tile), since: now });
     }
     this.#ask(now);
     return false;
@@ -82,11 +81,11 @@ export class TileStore {
     });
   }
 
-  /** The samples of the tiles that are drawn, among these. */
-  samplesOf(tiles: readonly number[]): Float32Array[] {
+  /** What is kept of the tiles that are drawn, among these. */
+  keptOf(tiles: readonly number[]): K[] {
     return tiles.flatMap((id) => {
       const state = this.#states.get(id);
-      return state?.kind === "placed" ? [state.samples] : [];
+      return state?.kind === "placed" ? [state.kept] : [];
     });
   }
 

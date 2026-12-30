@@ -1,55 +1,27 @@
 import "./style.css";
+import { count, signed } from "./describe.ts";
+import { element, make } from "./dom.ts";
 import { listen } from "./gestures.ts";
-import { direction } from "./healpix.ts";
-import { SkyMap, type FoundPixel, type FoundStar, type Manifest } from "./map.ts";
+import { direction, positionOf, type Vector } from "./healpix.ts";
+import { drawLegend } from "./legend.ts";
+import { SkyMap, type Manifest } from "./map.ts";
+import { drawPanel, type State } from "./panel.ts";
 import { LAYERS } from "./tiles.ts";
-import { placeOf } from "./view.ts";
-
-const LIGHT_YEARS = 3.2616;
-const ARCMINUTES = 3517.9;
+import { directionAt, placeOf } from "./view.ts";
 
 // Positions: SIMBAD. The zoom is in times the scale of the whole sky.
 const PLACES = [
-  { name: "Galactic centre", target: direction(266.417, -29.008), zoom: 6 },
-  { name: "Pleiades", target: direction(56.601, 24.114), zoom: 16, layer: 2 },
-  { name: "Large Magellanic Cloud", target: direction(80.894, -69.756), zoom: 9 },
-  { name: "Omega Centauri", target: direction(201.697, -47.48), zoom: 40 },
-  { name: "Andromeda", target: direction(10.685, 41.269), zoom: 25 },
+  { name: "Galactic centre", kind: "Milky Way", target: direction(266.417, -29.008), zoom: 6 },
+  { name: "Pleiades", kind: "Open cluster", target: direction(56.601, 24.114), zoom: 16, layer: 2 },
+  { name: "Large Magellanic Cloud", kind: "Galaxy", target: direction(80.894, -69.756), zoom: 9 },
+  { name: "Omega Centauri", kind: "Globular cluster", target: direction(201.697, -47.48), zoom: 40 },
+  { name: "Andromeda", kind: "Galaxy", target: direction(10.685, 41.269), zoom: 25 },
 ] as const;
 
-const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const count = (value: number): string => Math.round(value).toLocaleString("en-GB");
-const about = (value: number): string => count(Number(value.toPrecision(3)));
-const parsecs = (value: number): string => `${about(value)} pc (${about(value * LIGHT_YEARS)} light-years)`;
-const plural = (value: number): string => `${count(value)} ${value === 1 ? "source" : "sources"}`;
-
-function describeLimit(layer: number, manifest: Manifest): string {
-  if (layer === LAYERS - 1) return `All ${plural(manifest.sources)}, with or without a known distance`;
-  if (layer === LAYERS - 2) return "All the sources with a known distance";
-  return `Sources within ${parsecs(manifest.layer_bounds[layer])}`;
-}
-
-const describeColor = (color: number | null): string =>
-  color === null ? "no colour" : `BP − RP = ${color.toFixed(2)}`;
-
-function describeStar({ magnitude, color, distance }: FoundStar): string[] {
-  return [
-    "Bright source",
-    `G = ${magnitude.toFixed(2)}, ${describeColor(color)}`,
-    distance === null ? "Distance not reliable" : `${parsecs(distance)}, to about 10% or better`,
-  ];
-}
-
-function describePixel({ level, totals, colors }: FoundPixel, layer: number, manifest: Manifest): string[] {
-  const lines = [
-    `Pixel of ${(ARCMINUTES / 2 ** level).toFixed(level === 10 ? 1 : 0)}′`,
-    `${plural(totals[LAYERS - 1])}, ${count(totals[LAYERS - 2])} with a known distance`,
-  ];
-  if (layer < LAYERS - 2) {
-    lines.push(`${count(totals[layer])} within ${parsecs(manifest.layer_bounds[layer])}`);
-  }
-  if (totals[layer] > 0) lines.push(`Mean colour: ${describeColor(colors[layer])}`);
-  return lines;
+function describePosition(target: Vector | null): string {
+  if (!target) return "";
+  const [ra, dec] = positionOf(target);
+  return `RA ${ra.toFixed(2)}°, Dec ${signed(dec)}°`;
 }
 
 async function start(): Promise<void> {
@@ -57,58 +29,84 @@ async function start(): Promise<void> {
   if (!answer.ok) throw new Error("The tiles of the map are missing.");
   const manifest = (await answer.json()) as Manifest;
 
-  const [canvas, slider, card] = [element<HTMLCanvasElement>("sky"), element<HTMLInputElement>("limit"), element("card")];
-  const labels = PLACES.map(({ name }) => {
-    const label = document.createElement("span");
-    label.textContent = name;
-    element("labels").append(label);
-    return label;
-  });
-  const map = new SkyMap(canvas, manifest, () => {
-    if (map.ready) document.body.classList.add("ready");
-    document.body.classList.toggle("far", map.level === manifest.levels.journey[0]);
-    PLACES.forEach(({ target }, i) => {
-      const [x, y] = placeOf(map.view, target);
-      labels[i].style.transform = `translate(${x}px, ${y}px)`;
-    });
-  });
+  const [canvas, pin, slider] = [element<HTMLCanvasElement>("sky"), element("pin"), element<HTMLInputElement>("slider")];
+  const state: State = { picture: "journey", layer: LAYERS - 1, quantity: "limit", slice: 9, found: null };
+  const labels = PLACES.map(({ name }) => make("span", "", name));
+  element("labels").append(...labels);
 
-  const show = (layer: number): void => {
-    slider.value = String(layer);
-    slider.ariaValueText = element("limit-text").textContent = describeLimit(layer, manifest);
-    map.limit = layer;
+  const put = (mark: HTMLElement, target: Vector): void => {
+    const [x, y] = placeOf(map.view, target);
+    mark.style.transform = `translate(${x}px, ${y}px)`;
   };
-  slider.addEventListener("input", () => {
-    card.hidden = true;
-    show(Number(slider.value));
+  const drawPin = (): void => {
+    pin.hidden = !state.found;
+    if (state.found) put(pin, state.found.at);
+  };
+  const map = new SkyMap(canvas, manifest, () => {
+    const { shown } = map;
+    document.body.classList.toggle("ready", map[shown].ready);
+    document.body.classList.toggle("science", shown === "science");
+    document.body.classList.toggle("far", map[shown].level === manifest.levels[shown][0]);
+    PLACES.forEach(({ target }, i) => put(labels[i], target));
+    drawPin();
   });
-  show(LAYERS - 1);
 
-  const places = PLACES.map((place) => {
-    const button = document.createElement("button");
-    button.textContent = place.name;
+  const change = (changes: Partial<State>): void => {
+    Object.assign(state, changes);
+    if (state.picture === "journey") map.journey.limit = state.layer;
+    else map.science.upTo = state.quantity === "limit" ? null : state.slice;
+    map.open(state.picture);
+    drawPanel(state, manifest);
+    drawPin();
+  };
+  element("sources").textContent = `${count(manifest.sources)} sources of Gaia DR4`;
+  drawLegend();
+  change({});
+
+  for (const button of document.querySelectorAll<HTMLElement>("button[data-picture]")) {
+    button.addEventListener("click", () => change({ picture: button.dataset.picture as State["picture"], found: null }));
+  }
+  for (const button of document.querySelectorAll<HTMLElement>("button[data-quantity]")) {
+    button.addEventListener("click", () => change({ quantity: button.dataset.quantity as State["quantity"] }));
+  }
+  // A click on the step where the slider already is changes nothing for it, but leaves the limit magnitude.
+  for (const event of ["input", "click"]) {
+    slider.addEventListener(event, () => {
+      const step = Number(slider.value);
+      change(state.picture === "journey" ? { layer: step } : { quantity: "share", slice: step });
+    });
+  }
+  for (const place of PLACES) {
+    const [item, button] = [make("li"), make("button")];
+    button.append(make("span", "", place.name), " ", make("small", "", place.kind));
     button.addEventListener("click", () => {
-      card.hidden = true;
-      show("layer" in place ? place.layer : LAYERS - 1);
+      change({ found: null, ...state.picture === "journey" && { layer: "layer" in place ? place.layer : LAYERS - 1 } });
       map.flyTo(place.target, place.zoom);
     });
-    return button;
-  });
-  element("places").append(...places);
+    item.append(button);
+    element("places").append(item);
+  }
+  element("close").addEventListener("click", () => change({ found: null }));
   element("home").addEventListener("click", () => map.flyHome());
   element("closer").addEventListener("click", () => map.zoom(1.8));
   element("farther").addEventListener("click", () => map.zoom(1 / 1.8));
 
+  let clicks = 0;
   listen(canvas, map, async (x, y) => {
-    const layer = Number(slider.value);
-    const found = await map.find(x, y);
-    card.hidden = !found;
-    if (!found) return;
-    const [title, ...lines] = found.kind === "star" ? describeStar(found) : describePixel(found, layer, manifest);
-    element("card-title").textContent = title;
-    element("card-text").replaceChildren(...lines.map((line) => Object.assign(document.createElement("p"), { textContent: line })));
+    const [click, { picture }] = [++clicks, state];
+    const found = await map[picture].find(map.view, x, y);
+    // The visitor may have moved on while the counts were read.
+    if (click !== clicks || picture !== state.picture) return;
+    change({ found });
+    if (found) element("found").scrollIntoView({ block: "nearest" });
   });
-  await map.loadStars();
+  canvas.addEventListener("pointermove", ({ offsetX, offsetY }) => {
+    element("position").textContent = describePosition(directionAt(map.view, offsetX, offsetY));
+  });
+  canvas.addEventListener("pointerleave", () => {
+    element("position").textContent = "";
+  });
+  await map.journey.loadStars();
 }
 
 start().catch((error: unknown) => {

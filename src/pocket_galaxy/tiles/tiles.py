@@ -54,6 +54,12 @@ def write_tiles(
             write_query(db, folder.parent.name, parameters, folder / f"{number}.parquet")
 
 
+def add_up(db: duckdb.DuckDBPyConnection, folder: Path, columns: str) -> list[int]:
+    tiles = db.read_parquet(f"{folder}/*.parquet")
+    [sums] = tiles.aggregate(f"sum(COLUMNS('{columns}'))").fetchall()
+    return [int(number) for number in sums]
+
+
 def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> None:
     [(layers, slices)] = db.sql("SELECT layer_bounds(), slice_bounds()").fetchall()
     manifest = {
@@ -64,6 +70,9 @@ def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> N
         "levels": LEVELS,
         "layer_bounds": layers,
         "slice_bounds": slices,
+        "layer_sources": add_up(db, site / "journey/6", "sources_.*"),
+        "slice_sources": add_up(db, site / "science/6", "total_.*"),
+        "slice_known": add_up(db, site / "science/6", "known_.*"),
         "color_step": 0.05,
     }
     draft = site / "manifest.tmp"
@@ -84,11 +93,10 @@ def build(source: str, work: Path, site: Path) -> None:
                 folder = site / view / str(level)
                 write_tiles(db, counts, (levels[-1], level), folder)
                 files = list(folder.glob("*.parquet"))
-                tiles = db.read_parquet([str(file) for file in files])
-                [sums] = tiles.aggregate("sum(COLUMNS('sources_.*|total_.*'))").fetchall()
                 size = sum(file.stat().st_size for file in files)
-                print(f"{view} {level}: {len(files)} files, {size} bytes, {sum(sums)} sources")
-                totals.add(sum(sums))
+                sources = sum(add_up(db, folder, "sources_.*|total_.*"))
+                print(f"{view} {level}: {len(files)} files, {size} bytes, {sources} sources")
+                totals.add(sources)
         if len(totals) != 1:
             raise ValueError(f"The levels do not hold the same number of sources: {totals}")
         bright = [str(work / "bright" / pixel.partition) for pixel in partitions]

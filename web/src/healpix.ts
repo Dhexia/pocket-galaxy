@@ -11,6 +11,12 @@ export function direction(ra: number, dec: number): Vector {
   return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
 }
 
+/** Right ascension and declination of a unit vector, in degrees. */
+export function positionOf([x, y, z]: Vector): [ra: number, dec: number] {
+  const degrees = 180 / Math.PI;
+  return [(Math.atan2(y, x) * degrees + 360) % 360, Math.atan2(z, Math.hypot(x, y)) * degrees];
+}
+
 function spread(bits: number): number {
   let v = bits;
   v = (v | (v << 8)) & 0x00ff00ff;

@@ -38,6 +38,14 @@ export const wholeSky = (width: number, height: number): View => ({
   scale: fitScale(width, height),
 });
 
+/** The same place in a screen of another size, at as many times the scale of the whole sky. */
+export const resized = (view: View, width: number, height: number): View => ({
+  ...view,
+  width,
+  height,
+  scale: (view.scale / fitScale(view.width, view.height)) * fitScale(width, height),
+});
+
 export const zoomed = (view: View, factor: number): View => ({
   ...view,
   scale: clamp(view.scale * factor, fitScale(view.width, view.height), MAX_SCALE),
