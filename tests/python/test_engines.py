@@ -6,11 +6,11 @@ import duckdb
 import pytest
 
 from bench.compare import answers, open_engines
-from bench.cone import Position, centre, separation
 from bench.engines import Engine, rows
 from bench.queries import CONES, QUERIES, RADIUS, workload
 from bench.rows import random_sources
 from pocket_galaxy.fetch import Pixel, region_pixel
+from pocket_galaxy.position import Position, centre, separation
 
 pytestmark = pytest.mark.engines
 ENGINES = ("duckdb", "clickhouse", "postgres")

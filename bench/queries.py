@@ -3,8 +3,9 @@
 from math import cos, radians, sin
 from pathlib import Path
 
-from bench.cone import centre, cover
+from bench.cone import cover
 from pocket_galaxy.fetch import region_pixel
+from pocket_galaxy.position import centre
 
 FOLDER = Path(__file__).parent
 QUERIES = ("q1", "q2", "q3", "q4", "q5")
