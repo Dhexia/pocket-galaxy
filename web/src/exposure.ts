@@ -26,7 +26,8 @@ export function sampleDensity(density: Float32Array): Float32Array<ArrayBuffer> 
   return samples;
 }
 
-function exposureOfLayer(tiles: readonly Float32Array[], layer: number): Exposure {
+/** What a camera would set for the tiles in view, with the sources up to a layer. */
+export function exposureOf(tiles: readonly Float32Array[], layer: number): Exposure {
   const parts = tiles.map((tile) => tile.subarray(layer * SAMPLES, (layer + 1) * SAMPLES));
   const all = Float32Array.from(parts.flatMap((part) => [...part])).sort();
   if (all.length === 0) return { black: 0, white: 1 };
@@ -35,15 +36,10 @@ function exposureOfLayer(tiles: readonly Float32Array[], layer: number): Exposur
   return { black: at(DARKEST), white: Math.max(at(BRIGHTEST), 1 / 256) };
 }
 
-/** What a camera would set for the tiles in view, up to a limit that can lie between two layers. */
-export function exposureOf(tiles: readonly Float32Array[], limit: number): Exposure {
-  const near = Math.floor(limit);
-  const part = limit - near;
-  const a = exposureOfLayer(tiles, near);
-  if (part === 0) return a;
-  const b = exposureOfLayer(tiles, near + 1);
-  return {
-    black: a.black + (b.black - a.black) * part,
-    white: a.white * (b.white / a.white) ** part,
-  };
+/** A part of the way from an exposure to another one, or its end once the eye sees no difference. */
+export function towards({ black, white }: Exposure, wanted: Exposure, part: number): Exposure {
+  const near = Math.abs(Math.log(wanted.white / white)) < 0.002 && Math.abs(wanted.black - black) < 0.002 * white;
+  return near
+    ? wanted
+    : { black: black + (wanted.black - black) * part, white: white * (wanted.white / white) ** part };
 }

@@ -25,8 +25,6 @@ export class Science implements Picture {
   readonly #sky: TiledSky<ScienceTile>;
   readonly #slice = new Slide(SLICES - 1);
   readonly #share = new Slide(0);
-  /** Of the picture over the journey. */
-  opacity = 0;
 
   constructor(gl: WebGL2RenderingContext, manifest: Manifest, reader: Reader, wake: () => void) {
     this.#gl = gl;
@@ -55,6 +53,10 @@ export class Science implements Picture {
     return this.#sky.ready;
   }
 
+  get at(): number {
+    return this.#slice.at;
+  }
+
   /** The last slice of the share to show, or null for the limit magnitude. */
   set upTo(slice: number | null) {
     if (slice !== null) this.#slice.to = slice;
@@ -64,7 +66,7 @@ export class Science implements Picture {
 
   advance(view: View, now: number, elapsed: number): boolean {
     const moves = [
-      this.#slice.advance(elapsed, 110),
+      this.#slice.advance(elapsed, 80),
       this.#share.advance(elapsed, 110),
       this.#sky.advance(view, now, elapsed),
     ];
@@ -73,16 +75,12 @@ export class Science implements Picture {
 
   draw(view: View, now: number): void {
     const gl = this.#gl;
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.#sky.draw(view, now, (program) => {
       gl.uniform1f(program.at("slice"), this.#slice.at);
       gl.uniform1f(program.at("share"), this.#share.at);
-      gl.uniform1f(program.at("opacity"), this.opacity);
       gl.uniform3fv(program.at("ramp"), RAMP.flatMap(rgb));
       for (const [name, color] of Object.entries(ASIDE)) gl.uniform3fv(program.at(name), rgb(color));
     });
-    gl.disable(gl.BLEND);
   }
 
   async find(view: View, x: number, y: number): Promise<FoundShares | null> {
