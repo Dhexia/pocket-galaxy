@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { LAYERS, PIXELS, readColumns, runningTotals } from "../src/tiles.ts";
+
+// Built by `make build` from the partition of region 0010, which is a sixteenth of this tile.
+const TILE = new URL("../../tests/data/journey-6-0.parquet", import.meta.url);
+
+test("the last running total of a real tile holds every source", async () => {
+  const columns = await readColumns(new Uint8Array(readFileSync(TILE)).buffer);
+  const { density } = runningTotals(columns, 6);
+  const last = density.subarray((LAYERS - 1) * PIXELS);
+
+  // The density is in sources per pixel of level 10, and 256 of them make a pixel of level 6.
+  assert.equal(last.reduce((sum, value) => sum + value) * 256, 1_555_638);
+  assert.equal(last.filter((value) => value > 0).length, 256);
+  for (let i = 0; i < (LAYERS - 1) * PIXELS; i++) assert.ok(density[i] <= density[i + PIXELS]);
+});
+
+test("a layer adds its sources and its colour to the layers before it", () => {
+  const columns: Record<string, ArrayLike<number | null>> = { pixel: [PIXELS + 3] };
+  for (let layer = 0; layer < LAYERS; layer++) {
+    const name = String(layer).padStart(2, "0");
+    columns[`sources_${name}`] = [layer === 1 ? 6 : layer === 4 ? 2 : layer === 9 ? 5 : 0];
+    columns[`color_${name}`] = [layer === 1 ? 20 : layer === 4 ? 60 : null];
+  }
+  const { density, color } = runningTotals(columns, 10);
+  const totals = Array.from({ length: LAYERS }, (_, layer) => density[layer * PIXELS + 3]);
+  const colors = Array.from({ length: LAYERS }, (_, layer) => color[layer * PIXELS + 3]);
+
+  assert.deepEqual(totals, [0, 6, 6, 6, 8, 8, 8, 8, 8, 13, 13, 13, 13, 13, 13, 13]);
+  assert.equal(colors[0], 0, "no source, so no colour");
+  // A mean of 1.0 mag, then (6 * 1.0 + 2 * 3.0) / 8 = 1.5 mag. Layer 9 has no colour to add.
+  assert.equal(colors[1], 1 + 20 + 20);
+  assert.equal(colors[4], 1 + 20 + 30);
+  assert.equal(colors[15], colors[4]);
+  assert.equal(density.reduce((sum, value) => sum + value), totals.reduce((a, b) => a + b));
+});
