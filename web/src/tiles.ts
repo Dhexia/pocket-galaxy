@@ -1,4 +1,4 @@
-import { parquetRead } from "hyparquet";
+import { parquetRead, type ColumnData } from "hyparquet";
 import { decompressZstd } from "hyparquet-compressors";
 
 export const LAYERS = 16;
@@ -21,15 +21,19 @@ export interface Tile {
 }
 
 export async function readColumns(file: ArrayBuffer): Promise<Columns> {
-  const columns: Columns = {};
+  // A file of the densest fields has several blocks of rows, and each one gives its own part of a column.
+  const parts = new Map<string, ColumnData[]>();
   await parquetRead({
     file,
     compressors: { ZSTD: (input) => decompressZstd(input) },
-    onChunk: ({ columnName, columnData }) => {
-      columns[columnName] = columnData as Columns[string];
+    onChunk: (part) => {
+      parts.set(part.columnName, [...parts.get(part.columnName) ?? [], part]);
     },
   });
-  return columns;
+  return Object.fromEntries([...parts].map(([name, blocks]) => {
+    const data = blocks.sort((a, b) => a.rowStart - b.rowStart).map(({ columnData }) => columnData as Columns[string]);
+    return [name, data.length === 1 ? data[0] : data.flatMap((part) => Array.from(part))];
+  }));
 }
 
 /** Any BP - RP of the catalogue fits in a byte. Zero is kept for a missing one. */

@@ -6,6 +6,15 @@ import { drawable, LAYERS, PIXELS, readColumns, runningTotals } from "../../../w
 
 // Built by `make build` from the partition of region 0010, which is a sixteenth of this tile.
 const TILE = new URL("../../data/journey-6-0.parquet", import.meta.url);
+const BLOCKS = new URL("../../data/blocks.parquet", import.meta.url);
+
+test("a file in several blocks gives all its rows, or squares of the densest fields would stay empty", async () => {
+  const { pixel, color } = await readColumns(new Uint8Array(readFileSync(BLOCKS)).buffer);
+
+  assert.equal(pixel.length, 5000);
+  assert.deepEqual(Array.from(pixel, Number), Array.from({ length: 5000 }, (_, row) => row));
+  assert.deepEqual(Array.from(color), Array.from({ length: 5000 }, (_, row) => (row % 3 > 0 ? row % 100 : null)));
+});
 
 test("the last running total of a real tile holds every source", async () => {
   const columns = await readColumns(new Uint8Array(readFileSync(TILE)).buffer);
