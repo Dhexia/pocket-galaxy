@@ -1,5 +1,6 @@
 import json
 import shutil
+import struct
 from hashlib import sha256
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from lsdb_copy import start, write_partition
 from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import Pixel
 from pocket_galaxy.tiles import LEVELS, build
+from pocket_galaxy.tiles.verify import read_point_map, verify
 
 # Two partitions of different sizes, in two base pixels of the sky.
 PARTITIONS = (Pixel(2, 1), Pixel(3, 200))
@@ -224,3 +226,49 @@ def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_pat
 
     assert checksums(tmp_path / "rebuilt") == checksums(site)
     assert not list((tmp_path / "again/catalogue").rglob("*.parquet"))
+
+
+@pytest.fixture
+def published(sky: str) -> list[int]:
+    """What LSDB would publish for this sky: the sources of each pixel of level 8."""
+    counts = [0] * 12 * 4**8
+    rows = duckdb.execute(f"""
+        SELECT _healpix_29 >> {2 * (29 - 8)}, count(*)
+        FROM read_parquet('{sky}dataset/*/*/*.parquet') GROUP BY ALL
+    """).fetchall()
+    for pixel, sources in rows:
+        counts[pixel] = sources
+    return counts
+
+
+def test_the_published_map_is_read_after_its_two_headers(tmp_path: Path) -> None:
+    counts = [*range(12 * 4**8)]
+    table = struct.pack(f">{len(counts)}q", *counts)
+    (tmp_path / "point_map.fits").write_bytes(b" " * 2 * 2880 + table + bytes(1344))
+
+    assert [*read_point_map(f"{tmp_path}/")] == counts
+
+
+def test_tiles_that_match_the_published_map(sky: str, site: Path, published: list[int]) -> None:
+    published[-1] = 5  # outside the partitions of this sky
+
+    assert verify(sky, site, published) == 2 * SOURCES
+
+
+def test_a_source_in_the_wrong_pixel_is_refused(sky: str, site: Path, published: list[int]) -> None:
+    first = start(PARTITIONS[0]) >> 2 * (29 - 8)
+    published[first] += 1
+    published[first + 1] -= 1
+
+    with pytest.raises(ValueError, match=f"journey: 2 pixels differ.*pixel {first}"):
+        verify(sky, site, published)
+
+
+def test_a_missing_tile_is_refused(
+    sky: str, site: Path, published: list[int], tmp_path: Path
+) -> None:
+    copy = shutil.copytree(site, tmp_path / "site")
+    (copy / f"science/8/{PARTITIONS[0].number}.parquet").unlink()
+
+    with pytest.raises(ValueError, match=r"science: \d+ pixels differ"):
+        verify(sky, copy, published)
