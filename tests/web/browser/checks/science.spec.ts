@@ -49,7 +49,8 @@ test("FR-02: a pixel has the limit of the second program, in the panel and in it
       await map.clickSky(...place);
       const found = await page.locator("#found-value").textContent({ timeout: 500 });
       if (expected === Infinity) expect(found).toBe("Not reached");
-      else expect(Math.abs(Number(found!.split("G = ")[1]) - expected)).toBeLessThanOrEqual(0.01);
+      // The panel rounds to a tenth. The colour is compared more closely, just below.
+      else expect(Math.abs(Number(found!.split("G = ")[1]) - expected)).toBeLessThanOrEqual(0.051);
       const color = await colorAt(page, ...place);
       colorOf(expected).forEach((value, i) => expect(Math.abs(color[i] - value)).toBeLessThanOrEqual(2));
     }).toPass({ timeout: 15_000 });

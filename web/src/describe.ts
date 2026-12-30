@@ -48,11 +48,11 @@ export function describeLayer(layer: number, { layer_bounds, layer_sources, sour
   };
 }
 
-function describeLimit(limit: number | null, { slice_bounds }: Manifest): string {
+function describeLimit(limit: number | null, { slice_bounds }: Manifest, decimals: number): string {
   if (limit === null) return "Too few sources";
   if (limit === -Infinity) return `G < ${slice_bounds[0]}`;
   if (limit === Infinity) return "Not reached";
-  return `G = ${limit.toFixed(2)}`;
+  return `G = ${limit.toFixed(decimals)}`;
 }
 
 /** With a slice, the share up to it. Without, the limit magnitude. */
@@ -62,7 +62,7 @@ export function describeSlices(last: number | null, manifest: Manifest): Setting
   const total = `${percent(known / Math.max(1, sources))} of ${count(sources)} sources have a distance known to about 10% or better`;
   if (last === null) {
     return {
-      name: "Limit magnitude, all sources", value: describeLimit(limitOfAll(manifest), manifest),
+      name: "Limit magnitude, all sources", value: describeLimit(limitOfAll(manifest), manifest, 2),
       note: "beyond it, most distances are unknown", total,
     };
   }
@@ -112,8 +112,8 @@ function describeShares(found: FoundShares, last: number | null, manifest: Manif
   return {
     name: describePixel(level),
     ...last === null
-      ? { value: describeLimit(limit, manifest), facts: [["Known distances", own]] }
-      : { value: share === null ? "Too few sources" : percent(share), facts: [["Known distances", own], ["Limit magnitude", describeLimit(limit, manifest)]] },
+      ? { value: describeLimit(limit, manifest, 1), facts: [["Known distances", own]] }
+      : { value: share === null ? "Too few sources" : percent(share), facts: [["Known distances", own], ["Limit magnitude", describeLimit(limit, manifest, 1)]] },
     note: last !== null && share !== null && totals[slice] < ENOUGH
       ? "This pixel has fewer than 20 sources up to this magnitude, so the share is that of a wider one."
       : `Marks on the chart: the slices of this pixel.${wider}`,
