@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const COLUMNS = 32;
 const ROWS = 18;
@@ -51,6 +51,24 @@ export async function recordLight(page: Page, action: () => Promise<void>): Prom
   return recorder.evaluate((state) => {
     state.on = false;
     return state.frames;
+  });
+}
+
+/** The places of the top of an element, at every frame, for as long as an action lasts. */
+export async function recordTops(element: Locator, action: () => Promise<void>): Promise<number[]> {
+  const recorder = await element.evaluateHandle((node) => {
+    const state = { on: true, tops: new Set<number>() };
+    const read = (): void => {
+      state.tops.add(node.getBoundingClientRect().y);
+      if (state.on) requestAnimationFrame(read);
+    };
+    read();
+    return state;
+  });
+  await action();
+  return recorder.evaluate((state) => {
+    state.on = false;
+    return [...state.tops];
   });
 }
 

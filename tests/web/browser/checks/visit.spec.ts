@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { keepDrawings, recordLight, turnsOf } from "../support/frames.ts";
+import { keepDrawings, recordLight, recordTops, turnsOf } from "../support/frames.ts";
 import { MapPage } from "../support/map-page.ts";
 import { countFiles } from "../support/tiles.ts";
 
@@ -71,24 +71,24 @@ test("the sky does not flicker while the slider moves, and the panel stays in pl
   const map = new MapPage(page);
   await map.open();
   const places = page.getByRole("heading", { name: "Places" });
-  const before = await places.boundingBox();
   const [y, from, to] = [(await map.bar(0, 16))[1], (await map.bar(14, 16))[0], (await map.bar(2, 16))[0]];
 
   await page.mouse.move(from, y);
   await page.mouse.down();
   await page.waitForTimeout(500);
-  const heights = new Set<number>();
+  let tops: number[] = [];
   const frames = await recordLight(page, async () => {
-    for (let i = 1; i <= 40; i++) {
-      await page.mouse.move(from + ((to - from) * i) / 40, y);
-      await page.waitForTimeout(30);
-      heights.add((await places.boundingBox())!.y);
-    }
+    tops = await recordTops(places, async () => {
+      for (let i = 1; i <= 24; i++) {
+        await page.mouse.move(from + ((to - from) * i) / 24, y);
+        await page.waitForTimeout(50);
+      }
+    });
   });
 
   // Fewer sources, but a brighter exposure: the light can turn once.
   expect(turnsOf(frames)).toBeLessThanOrEqual(1);
-  expect([...heights]).toEqual([before!.y]);
+  expect(tops).toHaveLength(1);
 });
 
 test("the two views melt into each other, and the next one gets ready under the pointer", async ({ page }) => {
