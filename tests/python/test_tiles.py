@@ -187,6 +187,20 @@ def test_bounds_of_the_manifest_are_those_of_the_counts() -> None:
     assert slices == [(k, k + 1) for k in range(17)]
 
 
+def test_the_manifest_adds_up_the_sources_of_the_sky(sky: str, site: Path) -> None:
+    manifest = json.loads((site / "manifest.json").read_text())
+
+    assert len(manifest["layer_sources"]) == 16
+    assert sum(manifest["layer_sources"]) == manifest["sources"] == len(PARTITIONS) * SOURCES
+    assert sum(manifest["layer_sources"][:15]) == sum(manifest["slice_known"])
+    for last, bound in enumerate(manifest["slice_bounds"]):
+        [(brighter,)] = duckdb.execute(f"""
+            SELECT count(*) FROM read_parquet('{sky}dataset/*/*/*.parquet')
+            WHERE phot_g_mean_mag < {bound}
+        """).fetchall()
+        assert sum(manifest["slice_sources"][: last + 1]) == brighter
+
+
 def test_brightest_sources_of_all_partitions(sky: str, site: Path) -> None:
     bright = duckdb.execute(f"SELECT magnitude FROM '{site}/bright.parquet'").fetchall()
     every = duckdb.execute(f"""
