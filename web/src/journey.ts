@@ -1,5 +1,6 @@
 import colorCode from "./color.glsl?raw";
 import { exposureOf, type Exposure } from "./exposure.ts";
+import type { Vector } from "./healpix.ts";
 import journeyCode from "./journey.frag.glsl?raw";
 import type { Manifest, Picture } from "./map.ts";
 import { pull, Slide } from "./motion.ts";
@@ -12,6 +13,7 @@ import type { BrightSources, JourneyTile, PixelCounts } from "./worker.ts";
 
 export interface FoundStar {
   readonly kind: "star";
+  readonly at: Vector;
   readonly magnitude: number;
   readonly color: number | null;
   readonly distance: number | null;
@@ -19,6 +21,7 @@ export interface FoundStar {
 
 export interface FoundCounts extends PixelCounts {
   readonly kind: "counts";
+  readonly at: Vector;
   readonly level: number;
 }
 
@@ -106,7 +109,7 @@ export class Journey implements Picture {
     const { level, pixel } = place;
     const path = `journey/${level}/${Math.floor(pixel / PIXELS)}.parquet`;
     const counts = await this.#reader.read("journeyPixel", path, pixel);
-    return counts && counts.totals.at(-1)! > 0 ? { kind: "counts", level, ...counts } : null;
+    return counts && counts.totals.at(-1)! > 0 ? { kind: "counts", at: target, level, ...counts } : null;
   }
 
   #starAt(view: View, x: number, y: number): FoundStar | null {
@@ -122,7 +125,8 @@ export class Journey implements Picture {
       if (gap < closest) [best, closest] = [i, gap];
     }
     if (best < 0) return null;
-    return { kind: "star", magnitude: looks[3 * best], color: colors[best], distance: distances[best] };
+    const [a, b, c] = directions.subarray(3 * best, 3 * best + 3);
+    return { kind: "star", at: [a, b, c], magnitude: looks[3 * best], color: colors[best], distance: distances[best] };
   }
 
   #expose(elapsed: number): boolean {

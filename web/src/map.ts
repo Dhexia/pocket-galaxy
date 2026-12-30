@@ -2,12 +2,18 @@ import type { Vector } from "./healpix.ts";
 import { Journey } from "./journey.ts";
 import { still } from "./motion.ts";
 import { Reader } from "./reader.ts";
-import { lookAt, wholeSky, zoomed, type View } from "./view.ts";
+import { Science } from "./science.ts";
+import { lookAt, resized, wholeSky, zoomed, type View } from "./view.ts";
 
 export interface Manifest {
   readonly sources: number;
-  readonly levels: { readonly journey: readonly number[] };
+  readonly levels: { readonly journey: readonly number[]; readonly science: readonly number[] };
   readonly layer_bounds: readonly number[];
+  readonly slice_bounds: readonly number[];
+  /** Over all the tiles: the sources of each layer, then those of each slice and their known distances. */
+  readonly layer_sources: readonly number[];
+  readonly slice_sources: readonly number[];
+  readonly slice_known: readonly number[];
 }
 
 /** One way to show the sky. */
@@ -21,6 +27,8 @@ export interface Picture {
   draw(view: View, now: number): void;
 }
 
+export type PictureName = "journey" | "science";
+
 interface Flight {
   readonly from: View;
   readonly to: View;
@@ -29,14 +37,19 @@ interface Flight {
 }
 
 const FLIGHT = 1800;
+const FADE = 400;
 const MAX_RATIO = 2;
 
 /** The map of the sky: where it looks, and the moves from one view to the next. */
 export class SkyMap {
   readonly journey: Journey;
   readonly #canvas: HTMLCanvasElement;
+  readonly #manifest: Manifest;
+  readonly #reader = new Reader();
   readonly #gl: WebGL2RenderingContext;
   readonly #onDraw: () => void;
+  #science: Science | null = null;
+  #wanted: PictureName = "journey";
   #view: View;
   #flight: Flight | null = null;
   #drawnAt = 0;
@@ -46,14 +59,31 @@ export class SkyMap {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
     if (!gl) throw new Error("This map needs WebGL 2, which this browser does not provide.");
     this.#canvas = canvas;
+    this.#manifest = manifest;
     this.#gl = gl;
     this.#onDraw = onDraw;
     this.#view = wholeSky(canvas.clientWidth, canvas.clientHeight);
-    this.journey = new Journey(gl, manifest, new Reader(), () => this.#redraw());
+    this.journey = new Journey(gl, manifest, this.#reader, () => this.#redraw());
     new ResizeObserver(() => this.#resize()).observe(canvas);
     // A phone can take back the graphics memory of a hidden page.
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => location.reload());
+  }
+
+  /** Its tiles and its share of the graphics memory wait for the first visitor who asks for them. */
+  get science(): Science {
+    this.#science ??= new Science(this.#gl, this.#manifest, this.#reader, () => this.#redraw());
+    return this.#science;
+  }
+
+  /** The picture on the screen, or fading in. The journey stays until the other one has something to show. */
+  get shown(): PictureName {
+    return this.#wanted === "science" && this.science.ready ? "science" : "journey";
+  }
+
+  open(picture: PictureName): void {
+    this.#wanted = picture;
+    this.#redraw();
   }
 
   get view(): View {
@@ -97,8 +127,12 @@ export class SkyMap {
     this.#canvas.width = Math.round(width * ratio);
     this.#canvas.height = Math.round(height * ratio);
     this.#gl.viewport(0, 0, this.#canvas.width, this.#canvas.height);
-    const zoom = this.#view.width > 0 ? this.#view.scale / this.#home().scale : 1;
-    this.show({ ...this.#view, width, height, scale: wholeSky(width, height).scale * zoom });
+    const fit = (view: View): View =>
+      view.scale > 0 ? resized(view, width, height) : wholeSky(width, height);
+    this.#view = fit(this.#view);
+    if (this.#flight) this.#flight = { ...this.#flight, from: fit(this.#flight.from), to: fit(this.#flight.to) };
+    // A new size empties the canvas: without this, the screen would blink.
+    this.#frame(performance.now());
   }
 
   #redraw(): void {
@@ -109,12 +143,26 @@ export class SkyMap {
 
   #frame(now: number): void {
     this.#scheduled = false;
-    const elapsed = Math.min(50, now - this.#drawnAt);
+    const elapsed = Math.max(0, Math.min(50, now - this.#drawnAt));
     this.#drawnAt = now;
-    const moves = [this.#advance(now), this.journey.advance(this.#view, now, elapsed)];
-    this.journey.draw(this.#view, now);
+    const moves = [this.#advance(now), this.#fade(elapsed)];
+    const covered = this.#science?.opacity === 1;
+    if (!covered) moves.push(this.journey.advance(this.#view, now, elapsed));
+    if (this.#wanted === "science") moves.push(this.science.advance(this.#view, now, elapsed));
+    if (!covered) this.journey.draw(this.#view, now);
+    if (this.#science && this.#science.opacity > 0) this.#science.draw(this.#view, now);
     this.#onDraw();
     if (moves.includes(true)) this.#redraw();
+  }
+
+  /** Moves from one picture to the other. True when it has to go on at the next frame. */
+  #fade(elapsed: number): boolean {
+    if (!this.#science) return false;
+    const target = this.shown === "science" ? 1 : 0;
+    const step = still.matches ? 1 : elapsed / FADE;
+    const left = target - this.#science.opacity;
+    this.#science.opacity += Math.max(-step, Math.min(step, left));
+    return left !== 0;
   }
 
   /** Moves along the flight. True when it has to go on at the next frame. */

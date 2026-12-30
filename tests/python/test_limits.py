@@ -1,4 +1,4 @@
-"""The second program of FR-02 is only a reference if it is right itself: cases worked out by hand."""
+"""The second program of FR-02 has to be right itself: cases worked out by hand."""
 
 from math import inf
 

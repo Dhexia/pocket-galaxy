@@ -52,6 +52,7 @@ export class TiledSky<T, K = void> {
   #level: number;
   #planned: View | null = null;
   #plannedAt = -Infinity;
+  #ready = false;
   /** Grows each time the tiles in view, or their data, are not the same. */
   version = 0;
 
@@ -87,7 +88,8 @@ export class TiledSky<T, K = void> {
 
   /** True once the coarsest level covers the sky. */
   get ready(): boolean {
-    return this.#store.settled(this.#coarsest);
+    // It stays true while a tile that failed is read again.
+    return (this.#ready ||= this.#store.settled(this.#coarsest));
   }
 
   /** What is kept of the tiles in view, or of the coarsest ones until those arrive. */

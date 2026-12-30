@@ -1,12 +1,17 @@
+import type { Manifest } from "./map.ts";
 import { PIXELS, type Columns } from "./tiles.ts";
 
 export const SLICES = 18;
 const COARSEST = 6;
 // With fewer sources, chance alone moves a share by more than a tenth.
-const ENOUGH = 20;
+export const ENOUGH = 20;
 
 /** The G magnitudes at the two ends of the colour scale. Few limits lie beyond them. */
 export const LIMIT_RANGE = [15, 18.5] as const;
+/** Viridis, from light to dark. Colour-blind readers can follow it, and tell the colours below from it. */
+export const RAMP = ["#fde725", "#5ec962", "#21918c", "#3b528b", "#440154"] as const;
+/** No value, a share already below one half in the first slice, and one that never falls below. */
+export const ASIDE = { none: "#e9ebee", below: "#e8590c", never: "#a61e4d" } as const;
 
 /** Sources and known distances, slice after slice. */
 interface Counts {
@@ -19,9 +24,23 @@ export interface ScienceTile {
   readonly values: Uint8Array<ArrayBuffer>;
 }
 
+/** What a click tells about a pixel, slice after slice. */
+export interface PixelShares {
+  readonly limit: number | null;
+  readonly shares: readonly (number | null)[];
+  /** The slices that have too few sources, and take the share of a wider pixel. */
+  readonly borrowed: readonly boolean[];
+  /** The share of the sources up to each slice, then their number and that of their known distances. */
+  readonly running: readonly (number | null)[];
+  readonly totals: readonly number[];
+  readonly known: readonly number[];
+}
+
 /** The first and the last slice have no outer bound. They count as if they went from 9 and to 21. */
+export const edgesOf = (bounds: readonly number[]): number[] => [9, ...bounds, 21];
+
 export function centresOf(bounds: readonly number[]): number[] {
-  const edges = [9, ...bounds, 21];
+  const edges = edgesOf(bounds);
   return edges.slice(1).map((edge, i) => (edges[i] + edge) / 2);
 }
 
@@ -89,6 +108,14 @@ export function limitOf(shares: readonly (number | null)[], centres: readonly nu
   return last < 0 ? null : Infinity;
 }
 
+/** The share of known distances in each slice, or null with too few sources. */
+export const sharesOf = (sources: readonly number[], known: readonly number[]): (number | null)[] =>
+  sources.map((number, slice) => (number >= ENOUGH ? known[slice] / number : null));
+
+export const limitOfAll = (
+  { slice_bounds, slice_sources, slice_known }: Pick<Manifest, "slice_bounds" | "slice_sources" | "slice_known">,
+): number | null => limitOf(sharesOf(slice_sources, slice_known), centresOf(slice_bounds));
+
 /** Zero is kept for a missing value, 1 and 255 for a limit out of the slices. */
 export function toByte(value: number | null, low: number, high: number): number {
   if (value === null) return 0;
@@ -97,7 +124,7 @@ export function toByte(value: number | null, low: number, high: number): number 
   return 2 + Math.round(252 * Math.max(0, Math.min(1, (value - low) / (high - low))));
 }
 
-export function scienceTile(columns: Columns, level: number, bounds: readonly number[]): ScienceTile {
+export function limitTile(columns: Columns, level: number, bounds: readonly number[]): ScienceTile {
   const levels = countSlices(columns, level);
   const running = runningCounts(levels);
   const centres = centresOf(bounds);
@@ -110,4 +137,23 @@ export function scienceTile(columns: Columns, level: number, bounds: readonly nu
     values[SLICES * PIXELS + pixel] = toByte(limit, ...LIMIT_RANGE);
   }
   return { values };
+}
+
+export function pixelShares(
+  columns: Columns, level: number, pixel: number, bounds: readonly number[],
+): PixelShares {
+  const levels = countSlices(columns, level);
+  const running = runningCounts(levels);
+  const own = pixel % PIXELS;
+  const centres = centresOf(bounds);
+  const places = centres.map((_, slice) => slice * PIXELS + own);
+  const shares = centres.map((_, slice) => shareOf(levels, slice, own));
+  return {
+    limit: limitOf(shares, centres),
+    shares,
+    borrowed: places.map((at, slice) => shares[slice] !== null && levels[0].total[at] < ENOUGH),
+    running: centres.map((_, slice) => shareOf(running, slice, own)),
+    totals: places.map((at) => running[0].total[at]),
+    known: places.map((at) => running[0].known[at]),
+  };
 }

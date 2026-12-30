@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  centresOf, countSlices, limitOf, runningCounts, scienceTile, shareOf, SLICES, toByte,
+  centresOf, countSlices, limitOf, limitTile, runningCounts, shareOf, SLICES, toByte,
 } from "../../../web/src/limits.ts";
 import { PIXELS, readColumns, type Columns } from "../../../web/src/tiles.ts";
 
@@ -73,7 +73,7 @@ test("a byte keeps the special cases apart from the scale", () => {
 });
 
 test("a tile holds one image per slice, then the limits", () => {
-  const { values } = scienceTile(columnsOf([[7, 2, 20, 20], [7, 4, 20, 0]]), 6, BOUNDS);
+  const { values } = limitTile(columnsOf([[7, 2, 20, 20], [7, 4, 20, 0]]), 6, BOUNDS);
   const images = Array.from({ length: SLICES + 1 }, (_, image) => values[image * PIXELS + 7]);
   assert.equal(values.length, (SLICES + 1) * PIXELS);
   assert.deepEqual(images.slice(0, 5), [0, 0, 254, 254, 128]);

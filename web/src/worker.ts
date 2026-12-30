@@ -1,6 +1,7 @@
 // Reads and decodes the files away from the thread that draws.
 import { sampleDensity } from "./exposure.ts";
 import { centreOf } from "./healpix.ts";
+import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
 import type { Stars } from "./stars.ts";
 import { colorByte, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
@@ -66,7 +67,19 @@ async function brightSources(url: string, bounds: readonly number[]): Promise<Br
   return { directions, looks, colors: numbers(color), distances: numbers(distance) };
 }
 
-const work = { journeyTile, journeyPixel, brightSources };
+async function scienceTile(url: string, level: number, bounds: readonly number[]): Promise<ScienceTile | null> {
+  const columns = await open(url);
+  return columns && limitTile(columns, level, bounds);
+}
+
+async function sciencePixel(
+  url: string, level: number, pixel: number, bounds: readonly number[],
+): Promise<PixelShares | null> {
+  const columns = await open(url);
+  return columns && pixelShares(columns, level, pixel, bounds);
+}
+
+const work = { journeyTile, journeyPixel, brightSources, scienceTile, sciencePixel };
 export type Work = typeof work;
 
 self.addEventListener("message", async ({ data: { id, name, parameters } }: MessageEvent<Request>) => {
