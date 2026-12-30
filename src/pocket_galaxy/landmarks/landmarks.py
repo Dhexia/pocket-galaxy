@@ -3,6 +3,7 @@
 import json
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
+from math import log10
 from pathlib import Path
 from statistics import median
 from typing import Any, NamedTuple
@@ -17,6 +18,8 @@ from pocket_galaxy.position import Position, centre, separation
 REACH = 100 / 3600
 # Two tables of Gaia give the same place to the same star.
 SAME = 2 / 3600
+# A double star can be two sources, each half as bright. In magnitudes.
+HALF = 2.5 * log10(2)
 # In this list, the name of the Arrow is far from its lines.
 MOVED_NAMES = {"Sge": Position(297.5, 20.4)}
 
@@ -38,6 +41,10 @@ class Star(NamedTuple):
 class Catalogue:
     def __init__(self, stars: Iterable[Star]) -> None:
         self._stars = sorted(stars, key=lambda star: star.place.dec)
+
+    @property
+    def faintest(self) -> float:
+        return max(star.magnitude for star in self._stars)
 
     def near(self, place: Position, reach: float) -> list[Star]:
         """The stars within a reach, from the closest."""
@@ -72,12 +79,16 @@ def position_of(coordinates: list[float]) -> Position:
 
 
 def find_missing(known: list[Star], main: Catalogue, brightest: Catalogue) -> Iterator[Star]:
-    """The stars that the main table of Gaia lacks, where its table of the brightest puts them."""
+    """The stars that the main table of Gaia lacks, where its table of the brightest puts them.
+
+    A star is left out when its two halves could be fainter than all the sources of `main`.
+    """
+    faintest = main.faintest - HALF
     for star in known:
         own = brightest.near(star.place, REACH)
         if own and not main.near(own[0].place, SAME):
             yield star._replace(place=own[0].place)
-        elif not own and not main.same(star.place, star.magnitude):
+        elif not own and star.magnitude < faintest and not main.same(star.place, star.magnitude):
             yield star
 
 
