@@ -25,6 +25,13 @@ export interface FoundCounts extends PixelCounts {
   readonly level: number;
 }
 
+/** What the shader needs to light every pixel of a layer: a softness, the logarithm of black, and a scale. */
+function toneOf({ black, white }: Exposure): [number, number, number] {
+  const soft = 0.02 * white;
+  const start = Math.log(black + soft);
+  return [soft, start, 1 / (Math.log(white + soft) - start)];
+}
+
 /** The sources, layer by layer, away from the Sun. */
 export class Journey implements Picture {
   readonly #gl: WebGL2RenderingContext;
@@ -95,13 +102,10 @@ export class Journey implements Picture {
 
   draw(view: View, now: number): void {
     if (!this.ready) return;
-    const exposures = this.#around().flatMap((layer) => {
-      const { black, white } = this.#exposures.get(layer)!;
-      return [black, white];
-    });
+    const tones = this.#around().flatMap((layer) => toneOf(this.#exposures.get(layer)!));
     this.#sky.draw(view, now, (program) => {
       this.#gl.uniform1f(program.at("limit"), this.#limit.at);
-      this.#gl.uniform4fv(program.at("exposures"), exposures);
+      this.#gl.uniform3fv(program.at("tones"), tones);
     });
     this.#stars?.field.draw(view, this.#limit.at);
   }
