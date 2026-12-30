@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Pocket Galaxy</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A map of the two billion sources of Gaia DR4, layer by layer, from the Sun outwards.">
+    <meta name="theme-color" content="#050508">
+    <link rel="icon" href="data:,">
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="sky" tabindex="0" aria-label="Map of the sky. Arrows move it, plus and minus zoom, zero shows the whole sky, Enter reads its centre."></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <p id="message" role="status">Loading the sky</p>
+
+    <header>
+      <h1>Pocket Galaxy</h1>
+      <p>Move away from the Sun, and the sources of Gaia DR4 appear layer by layer.</p>
+    </header>
+
+    <aside id="card" aria-live="polite" hidden>
+      <h2 id="card-title"></h2>
+      <div id="card-text"></div>
+    </aside>
+
+    <nav aria-label="Zoom">
+      <button id="closer" aria-label="Zoom in">+</button>
+      <button id="farther" aria-label="Zoom out">−</button>
+    </nav>
+
+    <main>
+      <label for="limit" id="limit-text"></label>
+      <input id="limit" type="range" min="0" max="15" step="1">
+      <div class="row">
+        <div id="places"><button id="home">Whole sky</button></div>
+        <details>
+          <summary>About this map</summary>
+          <div>
+            <p>Each point is a pixel of the sky. It is brighter where Gaia saw more sources, and it takes their mean colour, exaggerated to be visible. The brightness adapts to what is on the screen, like a camera.</p>
+            <p>A distance is used only when it is known to about 10% or better. Near and bright sources pass this test more often, so the map does not show the density of the Galaxy.</p>
+            <p>Data: ESA/Gaia/DPAC, <a href="https://creativecommons.org/licenses/by-nc/3.0/igo/">CC BY-NC 3.0 IGO</a>. This work has made use of data from the European Space Agency (ESA) mission <a href="https://www.cosmos.esa.int/gaia">Gaia</a>, processed by the Gaia Data Processing and Analysis Consortium (<a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">DPAC</a>). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.</p>
+            <p><a href="https://github.com/Dhexia/pocket-galaxy">Code and method</a></p>
+          </div>
+        </details>
+      </div>
+    </main>
+  </body>
+</html>
