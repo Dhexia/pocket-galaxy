@@ -4,7 +4,7 @@ from pathlib import Path
 from pocket_galaxy.database import connect
 
 # One degree of sky around the Pleiades, field stars included, down to magnitude 15.
-PLEIADES = Path(__file__).parent / "data/pleiades.parquet"
+PLEIADES = Path(__file__).parents[1] / "data/pleiades.parquet"
 # In parsecs, from radio parallaxes, without Gaia: Melis et al. (2014), arxiv.org/abs/1408.6544
 PUBLISHED, PUBLISHED_ERROR = 136.2, 1.2
 # In mas/yr: Tarricq et al. (2022), as listed in table 1 of arxiv.org/abs/2408.05423

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { exposureOf, sampleDensity } from "../src/exposure.ts";
-import { LAYERS, PIXELS } from "../src/tiles.ts";
+import { exposureOf, sampleDensity } from "../../../web/src/exposure.ts";
+import { LAYERS, PIXELS } from "../../../web/src/tiles.ts";
 
 // A tile where every pixel of a layer has the same density.
 const flat = (density: (layer: number) => number): Float32Array =>
