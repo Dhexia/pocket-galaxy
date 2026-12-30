@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 350" role="img" aria-label="The bytes left at each step of the pipeline: 581 GB, 60 GB, 748 MB, 188 MB, then 1.5 MB for the first view" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
+  <defs>
+    <linearGradient id="viridis">
+      <stop offset="0" stop-color="#482878"/>
+      <stop offset="0.28" stop-color="#3e4989"/>
+      <stop offset="0.5" stop-color="#26828e"/>
+      <stop offset="0.75" stop-color="#35b779"/>
+      <stop offset="1" stop-color="#fde725"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1000" height="350" rx="12" fill="#0b0e1a"/>
+
+  <!-- Height: 14 + 126 * log(bytes / 1.54 MB) / log(581 GB / 1.54 MB) -->
+  <path fill="url(#viridis)" d="M40,120 L100,120 C200,120 200,131 300,131 C400,131 400,152.5 500,152.5 C600,152.5 600,159.5 700,159.5 C800,159.5 800,183 900,183 L944,183 L944,173 L966,190 L944,207 L944,197 L900,197 C800,197 800,220.5 700,220.5 C600,220.5 600,227.5 500,227.5 C400,227.5 400,249 300,249 C200,249 200,260 100,260 L40,260 Z"/>
+
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M196,182 L204,190 L196,198"/>
+    <path d="M396,182 L404,190 L396,198"/>
+    <path d="M596,182 L604,190 L596,198"/>
+    <path d="M796,182 L804,190 L796,198"/>
+  </g>
+
+  <g fill="#f0f3f6" font-size="27" font-weight="700">
+    <text x="100" y="48">581 GB</text>
+    <text x="300" y="48">60 GB</text>
+    <text x="500" y="48">748 MB</text>
+    <text x="700" y="48">188 MB</text>
+    <text x="900" y="48">1.5 MB</text>
+  </g>
+  <g fill="#f0f3f6" font-size="15">
+    <text x="100" y="72">Gaia DR4 in Parquet</text>
+    <text x="300" y="72">7 columns</text>
+    <text x="500" y="72">Partial aggregates</text>
+    <text x="700" y="72">Pre-aggregates</text>
+    <text x="900" y="72">First view</text>
+  </g>
+  <g fill="#9aa4b2" font-size="13">
+    <text x="100" y="92">2 billion rows, 123 columns</text>
+    <text x="300" y="92">checked, then deleted</text>
+    <text x="500" y="92">one checkpoint per partition</text>
+    <text x="700" y="92">3,480 Parquet tiles</text>
+    <text x="900" y="92">18 files, WebGL 2</text>
+  </g>
+
+  <g fill="#f0f3f6" font-size="15" font-weight="600">
+    <text x="200" y="290">Column pruning</text>
+    <text x="400" y="290">GROUP BY</text>
+    <text x="600" y="290">Merge</text>
+    <text x="800" y="290">Static hosting</text>
+  </g>
+  <g fill="#9aa4b2" font-size="13">
+    <text x="200" y="310">range requests over HTTP</text>
+    <text x="400" y="310">DuckDB, one partition at a time</text>
+    <text x="600" y="310">counts and sums add up</text>
+    <text x="800" y="310">no database, no API</text>
+  </g>
+  <text x="980" y="336" fill="#7d8794" font-size="11.5" text-anchor="end">Band height: bytes, on a log scale</text>
+</svg>

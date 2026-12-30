@@ -6,15 +6,7 @@ which queries a pre-aggregate can serve, and will measure what the others cost i
 
 **[Open the map](https://dhexia.github.io/pocket-galaxy/)**
 
-```mermaid
-flowchart LR
-    source["Source<br/>Gaia DR4 in Parquet<br/>2,000,033,276 rows<br/>123 columns"]
-    partition["One partition<br/>7 columns<br/>quality checks"]
-    partial["Partial aggregates<br/>one checkpoint<br/>per partition"]
-    tiles["Pre-aggregates<br/>3,480 Parquet tiles<br/>188 MB"]
-    page["Browser<br/>WebGL 2"]
-    source -->|column pruning| partition -->|GROUP BY| partial -->|merge| tiles -->|static files| page
-```
+![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 748 MB of partial aggregates, 188 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
 
 | Journey | Science |
 |---|---|
