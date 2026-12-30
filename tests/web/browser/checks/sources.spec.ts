@@ -11,7 +11,7 @@ const SITE = new URL("../../../../data/test-site/", import.meta.url);
 const PLEIADES = direction(56.601, 24.114);
 const STEPS = 5;
 
-test("from close by, each source brighter than magnitude 14 is a point that a click reads", async ({ page }) => {
+test("from close by, each source brighter than magnitude 16.5 is a point that a click reads", async ({ page }) => {
   const { points } = JSON.parse(readFileSync(new URL("manifest.json", SITE), "utf8"));
   const file = readFileSync(new URL(`points/${pixelAt(points.tile_level, PLEIADES)}.parquet`, SITE));
   const { pixel, magnitude, distance } = await readColumns(new Uint8Array(file).buffer);

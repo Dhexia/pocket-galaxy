@@ -10,7 +10,7 @@ import type { FoundShares } from "../../../web/src/science.ts";
 const SKY: Manifest = {
   sources: 1800,
   levels: { journey: [6, 8, 10], science: [6, 8] },
-  points: { tile_level: 4, level: 19, faintest: 14 },
+  points: { tile_level: 5, level: 19, faintest: 16.5 },
   layer_bounds: [],
   layer_sources: [],
   slice_bounds: [11, ...Array.from({ length: SLICES - 2 }, (_, k) => 13 + k / 2)],
