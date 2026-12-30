@@ -23,6 +23,8 @@ export interface Finding {
 
 const LIGHT_YEARS = 3.2616;
 const ARCMINUTES = 3517.9;
+// How far chance alone can move the limit of a pixel, in magnitudes.
+const LIMIT_NOISE = 0.3;
 
 export const count = (value: number): string => Math.round(value).toLocaleString("en-GB");
 const about = (value: number): string => count(Number(value.toPrecision(3)));
@@ -99,24 +101,45 @@ function describeCounts({ level, totals, colors }: FoundCounts, layer: number, {
       ...layer < LAYERS - 2 ? [[`Within ${about(layer_bounds[layer])} pc`, count(totals[layer])] as const] : [],
       ["Mean colour BP − RP", describeColor(colors[layer])],
     ],
-    note: "Marks on the chart: the layers of this pixel, next to its own fullest one.",
+    note: "The line on the chart shows the layers of this pixel, on a scale of their own.",
   };
 }
 
+/** Says whether a pixel has more or less than the whole sky, unless chance can explain it. */
+function compare(here: number | null, sky: number | null, chance: number, more: string, less: string): string {
+  if (here === null || sky === null) return "";
+  if (Math.abs(here - sky) <= chance) return "About the same as the whole sky, within chance.";
+  return here > sky ? more : less;
+}
+
 function describeShares(found: FoundShares, last: number | null, manifest: Manifest): Finding {
-  const { level, limit, running, totals, known, borrowed } = found;
+  const { level, limit, running, totals, known } = found;
+  const [name, limitHere] = [describePixel(level), describeLimit(limit, manifest, 1)];
   const slice = last ?? SLICES - 1;
+  const own = ["Known distances here", `${count(known[slice])} of ${count(totals[slice])}`] as const;
+  if (last === null) {
+    const sky = limitOfAll(manifest);
+    return {
+      name, value: limitHere,
+      facts: [["Whole sky", describeLimit(sky, manifest, 1)], own],
+      note: compare(
+        limit, sky, LIMIT_NOISE,
+        "Here, distances stay known for fainter sources than on average.",
+        "Here, distances are already lost for brighter sources than on average.",
+      ),
+    };
+  }
+
   const share = running[slice];
-  const wider = borrowed.includes(true) ? " A pale one comes from a wider pixel: this one has fewer than 20 sources in the slice." : "";
-  const own = `${count(known[slice])} of ${count(totals[slice])}`;
+  const sky = sum(manifest.slice_known, slice) / Math.max(1, sum(manifest.slice_sources, slice));
+  // Two standard deviations of a share counted on this many sources.
+  const noise = 2 * Math.sqrt((sky * (1 - sky)) / Math.max(1, totals[slice]));
   return {
-    name: describePixel(level),
-    ...last === null
-      ? { value: describeLimit(limit, manifest, 1), facts: [["Known distances", own]] }
-      : { value: share === null ? "Too few sources" : percent(share), facts: [["Known distances", own], ["Limit magnitude", describeLimit(limit, manifest, 1)]] },
-    note: last !== null && share !== null && totals[slice] < ENOUGH
+    name, value: share === null ? "Too few sources" : percent(share),
+    facts: [["Whole sky", percent(sky)], own, ["Limit magnitude here", limitHere]],
+    note: share !== null && totals[slice] < ENOUGH
       ? "This pixel has fewer than 20 sources up to this magnitude, so the share is that of a wider one."
-      : `Marks on the chart: the slices of this pixel.${wider}`,
+      : compare(share, sky, noise, "More distances are known here than on average.", "Fewer distances are known here than on average."),
   };
 }
 
