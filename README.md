@@ -4,6 +4,8 @@ A data pipeline that reduces [Gaia DR4](https://www.cosmos.esa.int/web/gaia/dr4)
 to a map made of small static files. No database and no API stand behind it. The project shows when a database can be
 avoided, and will measure what it costs when it cannot.
 
+**[Open the map](https://dhexia.github.io/pocket-galaxy/)**
+
 ```mermaid
 flowchart LR
     catalogue["Gaia DR4<br/>2,000,033,276 rows<br/>123 columns, 581 GB"]
@@ -14,8 +16,7 @@ flowchart LR
     catalogue -->|DuckDB over HTTP| partition -->|SQL| counts -->|SQL| tiles -->|static files| page
 ```
 
-**Status.** The tiles of the full sky are built, and the map works on them. It is not online yet. The measurements of the
-databases come next.
+**Status.** The map of the full sky is online. The measurements of the databases come next.
 
 | Journey | Science |
 |---|---|
@@ -48,7 +49,8 @@ make fetch build serve
 
 This downloads one region of 1,555,638 sources around the Pleiades (49 MB), builds its tiles (0.9 MB) and prints the
 address of the map. For the full sky, `make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/` reads about a tenth of
-the catalogue over the network.
+the catalogue over the network. To skip it, `make site` downloads the tiles of the full sky (188 MB) and builds the page
+that is online, in `web/dist`.
 
 `make check` runs the linters, the types and the tests, like the CI. Its first run downloads Chromium. On Linux,
 `npx playwright install-deps chromium` adds the system libraries that Chromium may lack. Once the tools are installed, the
