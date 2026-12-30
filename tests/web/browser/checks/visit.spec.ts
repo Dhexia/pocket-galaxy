@@ -67,6 +67,9 @@ test("the map follows the pointer between two steps, then settles on the nearest
 });
 
 test("the sky does not flicker while the slider moves, and the panel stays in place", async ({ page }) => {
+  // A hundred frames, that the machines of the CI draw without a graphics card: a small screen, and more time.
+  test.slow();
+  await page.setViewportSize({ width: 900, height: 500 });
   await keepDrawings(page);
   const map = new MapPage(page);
   await map.open();
