@@ -50,7 +50,7 @@ make fetch build serve
 ```
 
 This maps one region around the Pleiades, from a download of 49 MB. For the full sky, `make site` downloads the
-ready-made files (682 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
+ready-made files (694 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
 
 ## Next: the queries that a pre-aggregate cannot serve
 
