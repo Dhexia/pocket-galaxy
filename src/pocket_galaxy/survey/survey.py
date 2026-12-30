@@ -27,7 +27,8 @@ REGIONS = ("0010", "31301", "32120", "7003002")
 TILES = (("journey", 10), ("journey", 8), ("science", 8))
 ENCODINGS = {"parquet": "FORMAT parquet, COMPRESSION zstd", "json": "FORMAT json, COMPRESSION gzip"}
 # Objects closer than 100 pc, Gaia Catalogue of Nearby Stars: doi.org/10.1051/0004-6361/202039498
-NEARBY = 331_312
+# Its authors estimate that 9% of its 331,312 objects are farther.
+NEARBY = 331_312 * 0.91
 # With fewer rows, the fixed cost of a Parquet file hides the cost of a pixel.
 MIN_ROWS = 256
 
@@ -49,15 +50,29 @@ class Region(NamedTuple):
         return self.bytes * 4.0**self.level
 
 
+class KnownDistances(NamedTuple):
+    """What the rule of the distances keeps in a region, next to the usual cuts."""
+
+    special_mode_share: float
+    known_share: float
+    dropped_share: float
+    within_100_pc_cut_alone: int
+    within_100_pc_cut_and_ruwe: int
+    within_100_pc: int
+    # Random errors have no sign: there are about as many false distances as negative ones.
+    negative_per_known: float
+    bias_effect: float
+
+
 def load_sources(db: duckdb.DuckDBPyConnection, files: list[str], level: int, pixel: int) -> None:
     query = (SQL / "region_sources.sql").read_text()
     db.execute(query, {"files": files, "level": level, "pixel": pixel})
 
 
-def known_distances(db: duckdb.DuckDBPyConnection) -> tuple[float, int, int, float]:
+def known_distances(db: duckdb.DuckDBPyConnection) -> KnownDistances:
     query = (SQL / "known_distances.sql").read_text()
-    [(dropped, near_with_cut_alone, near, bias_effect)] = db.execute(query).fetchall()
-    return dropped, near_with_cut_alone, near, bias_effect
+    [row] = db.execute(query).fetchall()
+    return KnownDistances(*row)
 
 
 def limit_share(
@@ -126,19 +141,15 @@ def write_csv(path: Path, header: tuple[str, ...], rows: list[tuple[object, ...]
 def region_figures(
     db: duckdb.DuckDBPyConnection, region: Region, regions: list[Region]
 ) -> dict[str, object]:
-    [(rows, known)] = db.sql("SELECT count(*), avg(known::INTEGER) FROM sources").fetchall()
-    dropped, near_with_cut_alone, near, bias_effect = known_distances(db)
+    [(rows,)] = db.sql("SELECT count(*) FROM sources").fetchall()
+    distances = known_distances(db)._asdict()
     figures: dict[str, object] = {
         "region": region.name,
         "sources": rows,
         "sources_per_level_10_pixel": round(rows / 4 ** (10 - region.level), 1),
         "sparser_sky": round(sky_share_below(regions, region), 4),
-        "known_share": round(known, 4),
-        "dropped_share": round(dropped, 4),
-        "within_100_pc_cut_alone": near_with_cut_alone,
-        "within_100_pc": near,
         "within_100_pc_expected": round(NEARBY / (12 * 4**region.level)),
-        "bias_effect": round(bias_effect, 4),
+        **{name: round(figure, 4) for name, figure in distances.items()},
     }
     for level in (8, 9, 10):
         share = limit_share(db, region.level, level, coarsest=level)

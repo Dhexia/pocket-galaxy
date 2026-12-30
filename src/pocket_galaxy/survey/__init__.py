@@ -1,4 +1,5 @@
 from pocket_galaxy.survey.survey import (
+    KnownDistances,
     Region,
     append_tile,
     check_order,
@@ -14,6 +15,7 @@ from pocket_galaxy.survey.survey import (
 )
 
 __all__ = [
+    "KnownDistances",
     "Region",
     "append_tile",
     "check_order",
