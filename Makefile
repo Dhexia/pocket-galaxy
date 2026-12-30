@@ -4,6 +4,8 @@ REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
 SOURCE = data/lsdb/
 REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010/sector_001/GaiaSource_0010_001_001.parquet
+# The part of the browser checks to run, for the machines of the CI.
+SHARD = 1/1
 
 check: check-python check-web check-browser
 
@@ -20,7 +22,7 @@ check-web: node_modules/.package-lock.json
 check-browser: node_modules/.package-lock.json
 	uv run --locked python tests/generate/map_site.py
 	npm run chromium
-	SITE=$(CURDIR)/data/test-site npm run test:browser
+	SITE=$(CURDIR)/data/test-site npm run test:browser -- --shard=$(SHARD)
 
 node_modules/.package-lock.json: package-lock.json
 	npm ci
