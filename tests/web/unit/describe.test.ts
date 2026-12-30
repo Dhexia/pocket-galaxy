@@ -37,6 +37,10 @@ test("a star says its name, and whether Gaia measured it", () => {
   assert.deepEqual([say({ origin: "tile" }).name, say({ origin: "tile" }).value], ["Source", "G = 2.8"]);
   assert.deepEqual(say({ origin: "tile" }).facts[0], ["Distance", "About 130 pc, 440 light-years"]);
 
+  const quasar = say({ origin: "tile", distance: null, named: { ...named, name: "3C 273", designation: "Quasar" } });
+  assert.deepEqual([quasar.name, quasar.value], ["Quasar", "3C 273"]);
+  assert.match(quasar.note, /centre of a galaxy/);
+
   const missing = { origin: "other list", magnitude: -1.44, distance: null } as const;
   assert.equal(say(missing).value, "V = −1.44");
   assert.deepEqual(say({ ...missing, named: { ...named, name: "Sirius" } }).facts, [["Magnitude V", "−1.44"], ["Main table of Gaia DR4", "Not in it"]]);

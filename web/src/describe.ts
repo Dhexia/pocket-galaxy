@@ -21,8 +21,8 @@ export interface Finding {
   readonly note: string;
 }
 
-/** The Pleiades of the myth, on the stars of the cluster. */
-const MYTHS: Readonly<Record<string, string>> = {
+/** The Pleiades of the myth, on the stars of the cluster, then the sources that are not only stars. */
+const STORIES: Readonly<Record<string, string>> = {
   Alcyone: "One of the seven sisters, and the brightest star of the cluster. In the myth, Poseidon loved her.",
   Asterope: "One of the seven sisters, also called Sterope. The faintest of them here.",
   Atlas: "The father of the seven sisters: the Titan Atlas.",
@@ -32,6 +32,11 @@ const MYTHS: Readonly<Record<string, string>> = {
   Merope: "One of the seven sisters. She married a mortal, Sisyphus, and hides her light in shame.",
   Pleione: "The mother of the seven sisters.",
   Taygeta: "One of the seven sisters, and the mother of Lacedaemon.",
+  // Masses: arXiv 2209.06833, 2302.07880 and 2404.10486.
+  "3C 273": "Not a star: the centre of a galaxy, whose light left about two billion years ago. It is too far for a parallax.",
+  "Gaia BH1": "A black hole of about 9.6 Suns. Only the star that turns around it can be seen.",
+  "Gaia BH2": "A black hole of about 8.9 Suns. Only the red giant that turns around it can be seen.",
+  "Gaia BH3": "A black hole of about 33 Suns. Gaia found it from the wobble of its star, the only one that can be seen.",
 };
 
 const LIGHT_YEARS = 3.2616;
@@ -114,7 +119,7 @@ function describeStar({ origin, magnitude, color, distance, named }: FoundStar):
       ["Distance", distance === null ? "Not reliable" : `${start}${about(distance, digits)} pc, ${about(distance * LIGHT_YEARS, digits)} light-years`],
       ["Colour BP − RP", describeColor(color)],
     ],
-    note: (named && MYTHS[named.name]) ?? "",
+    note: (named && STORIES[named.name]) ?? "",
   };
 }
 

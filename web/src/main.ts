@@ -65,7 +65,7 @@ async function start(): Promise<void> {
     if (shown === "journey") drawLandmarks();
   });
   const drawLandmarks = (): void => {
-    const shown = { layer: state.layer, faintest: state.eye ? NAKED_EYE : Infinity };
+    const shown = { layer: state.layer, faintest: map.journey.faintest };
     const places = PLACES.map(({ name, target }) => roomOf(name, ...placeOf(map.view, target)));
     const names = showNames.checked ? placeNames(map.view, landmarks.names, shown, places) : [];
     starLabels.draw(names);
@@ -168,7 +168,8 @@ async function start(): Promise<void> {
   // The first image of the sky does not wait for them.
   landmarks = readLandmarks((await (await fetch(landmarksFile)).json()) as Rows, manifest.layer_bounds);
   await map.journey.loadStars(landmarks.missing);
-  element("names-note").textContent = `${landmarks.names.length} stars with an official name, once you zoom in`;
+  element("names-note").textContent = `${landmarks.names.length} names, once you zoom in`;
+  element("missing").textContent = String(landmarks.missing.length);
   element("eye-note").textContent = `${count(map.journey.visible)} stars, down to magnitude ${NAKED_EYE}`;
 }
 

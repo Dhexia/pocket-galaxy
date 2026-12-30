@@ -47,7 +47,7 @@
       </section>
 
       <section id="show" data-picture="journey">
-        <label><input type="checkbox" id="names" checked> <span>Names <small id="names-note">Stars with an official name</small></span></label>
+        <label><input type="checkbox" id="names" checked> <span>Names <small id="names-note">Of stars and of a few other sources</small></span></label>
         <label><input type="checkbox" id="eye"> <span>What the eye sees <small id="eye-note">Stars down to magnitude 6</small></span></label>
         <label id="lines-choice" hidden><input type="checkbox" id="lines" checked> <span>Constellations</span></label>
       </section>
@@ -79,8 +79,8 @@
           <p data-picture="journey">From close by, each source brighter than magnitude 16.5 becomes a point, and the pixels dim behind them. The fainter ones stay in the light of the pixels.</p>
           <p data-picture="journey">A distance is used only when it is known to about 10% or better. Near and bright sources pass this test more often, so the map does not show the density of the Galaxy.</p>
           <p data-picture="journey">At 200 parsecs, stripes appear below the Galactic centre. Many of these sources hardly move across the sky, like the distant ones of the bulge: their distances are most likely false.</p>
-          <p data-picture="journey">Names are those of the <a href="https://www.iau.org/public/themes/naming_stars/">IAU Catalog of Star Names</a> (CC BY). The lines of the constellations come from <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a>, by Olaf Frohn (<a href="licenses.txt">licences</a>).</p>
-          <p data-picture="journey">The main table of Gaia DR4 keeps only good measurements. It lacks at least 55 of the stars that the eye can see, the brightest ones among them. The map draws them from other lists, and does not count them.</p>
+          <p data-picture="journey">Names are those of the <a href="https://www.iau.org/public/themes/naming_stars/">IAU Catalog of Star Names</a> (CC BY). The map also names the quasar 3C 273, and the three black holes found by Gaia. The lines of the constellations come from <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a>, by Olaf Frohn (<a href="licenses.txt">licences</a>).</p>
+          <p data-picture="journey">The main table of Gaia DR4 keeps only good measurements. It lacks <span id="missing">some</span> of the stars that the eye can see, the brightest ones among them. The map draws them from other lists, and does not count them.</p>
           <p data-picture="science" hidden>Sources are sorted into 18 slices of magnitude, one bar each. The limit is where the share of known distances first falls below one half, on a straight line between the centres of two slices. A slice with fewer than 20 sources takes the share of a wider pixel, and the line of a pixel is cut where even that one has too few. Small differences between neighbouring pixels are mostly chance.</p>
           <p data-picture="science" hidden>A distance is known when its parallax is more than ten times its error, when its measurement is not flagged as unreliable, and when its bias is published. Two special pipelines publish no bias: one for crowded fields, one for the surroundings of other sources.</p>
           <p>The sky is drawn in Galactic coordinates, with the Hammer projection. The position under the pointer is in the ICRS frame, at epoch J2017.5.</p>

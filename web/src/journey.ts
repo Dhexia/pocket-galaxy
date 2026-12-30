@@ -58,6 +58,7 @@ export class Journey implements Picture {
   /** The stars that the main table of Gaia lacks, then its brightest sources: the first sets of the field. */
   #lists: readonly Sources[] = [];
   #close: CloseSources | null = null;
+  #faintestBright = -Infinity;
   /** Of the two layers around the limit: on the screen, then what the tiles in view ask for. */
   #exposures = new Map<number, Exposure>();
   readonly #wanted = new Map<number, Exposure>();
@@ -91,15 +92,21 @@ export class Journey implements Picture {
     this.#lists = [packSources("other list", missing, layer_bounds), ...bright ? [bright] : []];
     this.#lists.forEach((list, set) => this.#field.fill(set, list));
     // The list goes from the brightest source to the faintest.
-    const faintest = bright?.looks.at(-3) ?? -Infinity;
+    this.#faintestBright = bright?.looks.at(-3) ?? -Infinity;
     this.#close = new CloseSources(this.#field, this.#lists.length, points.tile_level, (tile) =>
-      this.#reader.read("closeSources", `points/${tile}.parquet`, points.level, faintest, layer_bounds), this.#wake);
+      this.#reader.read("closeSources", `points/${tile}.parquet`, points.level, this.#faintestBright, layer_bounds), this.#wake);
     this.#wake();
   }
 
   /** How many stars the eye sees. */
   get visible(): number {
     return this.#lists.flatMap(({ looks }) => [...looks.filter((magnitude, i) => i % 3 === 0 && magnitude < NAKED_EYE)]).length;
+  }
+
+  /** The magnitude of the faintest sources drawn one by one. */
+  get faintest(): number {
+    if (this.#eye.to === 1) return NAKED_EYE;
+    return this.#close && this.#close.near > 0 ? this.#manifest.points.faintest : this.#faintestBright;
   }
 
   get level(): number {
