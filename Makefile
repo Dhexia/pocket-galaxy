@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser fetch build serve measure-map sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser fetch build serve measure-map pictures sizes hr survey layers extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -39,6 +39,11 @@ serve: node_modules/.package-lock.json
 measure-map: node_modules/.package-lock.json
 	npm run chromium
 	npm run measure
+
+# The pictures of the README, on the tiles written by make build.
+pictures: node_modules/.package-lock.json
+	npm run chromium
+	npm run pictures
 
 sizes:
 	uv run --locked python -m pocket_galaxy.sizes docs/column_sizes.csv

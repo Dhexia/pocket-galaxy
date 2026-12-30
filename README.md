@@ -1,0 +1,76 @@
+# Pocket Galaxy
+
+A data pipeline that reduces [Gaia DR4](https://www.cosmos.esa.int/web/gaia/dr4), two billion rows and 581 GB of Parquet,
+to a map made of small static files. No database and no API stand behind it. The project shows when a database can be
+avoided, and will measure what it costs when it cannot.
+
+```mermaid
+flowchart LR
+    catalogue["Gaia DR4<br/>2,000,033,276 rows<br/>123 columns, 581 GB"]
+    partition["One partition<br/>7 columns<br/>checked, then deleted"]
+    counts["Counts<br/>per pixel, distance<br/>and magnitude"]
+    tiles["3,480 tiles<br/>Parquet<br/>about 234 MB"]
+    page["Browser<br/>WebGL 2"]
+    catalogue -->|DuckDB over HTTP| partition -->|SQL| counts -->|SQL| tiles -->|static files| page
+```
+
+**Status.** The pipeline and the map work on one region of 1,555,638 sources around the Pleiades: 49 MB of data give
+0.9 MB of tiles. The full sky comes next. Until then, the weight of its tiles is an estimate from samples.
+
+| Journey | Science |
+|---|---|
+| ![Sources closer than 200 parsecs around the Pleiades, on a black sky](docs/journey.jpg) | ![The same field, where each pixel has the colour of its limit magnitude](docs/science.jpg) |
+| Move away from the Sun: the sources appear layer by layer. | How faint a source can be before its distance is lost. |
+
+## The pipeline
+
+| Property | How | Proof |
+|---|---|---|
+| **Reads little** | Parquet is read by column over HTTP: 7 columns of 123, a tenth of the bytes in the ESA files. | [`column_sizes.csv`](docs/column_sizes.csv) |
+| **Never sorts two billion rows** | The source is the [LSDB](https://lsdb.io) copy, already in the order of the sky. The order is checked, not assumed. | [`partitions.csv`](docs/survey/partitions.csv) |
+| **Never stores the catalogue** | Partitions are read one at a time: copied, checked, counted, deleted. | [`test_tiles.py`](tests/python/test_tiles.py) |
+| **Refuses bad input** | The rows, their order and their place in the sky are checked. The first difference stops the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
+| **Restarts safely** | A file gets its final name once it is complete. An interrupted build resumes and gives the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
+| **Loses no row** | Every zoom level must hold the same number of sources, or the build fails. | [`test_tiles.py`](tests/python/test_tiles.py) |
+
+The full build must fit in 1 GB of memory. This is a target, not yet a result. The [design document](docs/design.pdf) gives
+the requirements, the decisions and the alternatives that were rejected.
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/), Node 26 and make.
+
+```sh
+make fetch build serve
+```
+
+This downloads the region, builds its tiles and prints the address of the map. `make check` runs the linters, the types
+and the tests, like the CI. The tests need no network once the tools are installed.
+
+## Next: when a database is needed
+
+Tiles answer the questions planned in advance. A free filter needs an engine. DuckDB, ClickHouse and PostgreSQL will hold
+the same rows in the same order, up to two billion, with 2, 8 and 32 GB of memory. The protocol and its predictions were
+written before any measurement, and each prediction can be false. One of them: with shuffled rows, a search by position
+takes at least 10 times longer in both column engines.
+
+## What the data show so far
+
+| Finding | Command |
+|---|---|
+| **A precise parallax can be wrong.** In a crowded field of the Galactic bulge, the usual cut on the error alone puts 8,225 sources within 100 parsecs of the Sun. About 7 are expected. The three conditions used here leave 3. | `make survey` |
+| **Distances are lost quickly.** Around the Pleiades, most of them are unknown beyond G = 16.88, and 18% of the sources have one. In that crowded field, 0.5% do. | `make build serve`, `make survey` |
+| **The rule finds a known cluster.** The members of the Pleiades, chosen by their motion and not by their parallax, are at the distance [measured by radio](https://arxiv.org/abs/1408.6544), 136.2 ± 1.2 parsecs, within the errors. | `make check` |
+
+## Limits
+
+- A known distance means known to about 10% or better. Near and bright sources pass this test more often, so Journey does
+  not show the density of the Galaxy.
+- Errors on the distance leave 87 to 91% of these sources in their true layer (`make layers`).
+- The brightness of Journey adapts to the view, and its colours are exaggerated.
+- The page needs WebGL 2. It is tested in Chromium only.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The data, and everything derived from them, tiles and pictures included,
+are under CC BY-NC 3.0 IGO: ESA/Gaia/DPAC. See [LICENSE-DATA](LICENSE-DATA) for the full credit.
