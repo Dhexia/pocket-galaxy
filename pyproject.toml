@@ -38,9 +38,14 @@ figures = ["matplotlib>=3.11.2"]
 dev = [
     { include-group = "figures" },
     { include-group = "bench" },
+    { include-group = "api" },
+    # The client of the tests of FastAPI.
+    "httpx>=0.29.0",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
 # Only the measurements talk to the two servers.
 bench = ["clickhouse-connect>=1.14.0", "psycopg[binary]>=3.3.11"]
+# The map and the measurements do without it.
+api = ["fastapi>=0.168.4", "uvicorn>=0.58.0"]

@@ -48,6 +48,9 @@ PostgreSQL, on the same rows in the same sort order. It varies the columns scann
 memory against the working set: 2, 8 and 32 GB, with a cold and a warm cache. It also runs up to 16 clients at once. The
 predictions were written before any engine was measured, and each can be false.
 
+`make api` answers such queries on one region: a FastAPI service over DuckDB, in a container without root rights. Its
+memory is capped, and it refuses a fifth request at once. The map never calls it.
+
 <details>
 <summary><b>More detail: what the data show, and the limits</b></summary>
 <br>

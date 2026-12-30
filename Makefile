@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks extracts
+.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks extracts api
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -63,6 +63,13 @@ verify:
 # The map, with the tiles written by make build.
 serve: node_modules/.package-lock.json
 	npm run dev
+
+# The API on the sources of one region, at http://127.0.0.1:8000/docs. The first run downloads the rows. Needs Docker.
+api:
+	uv run --locked python -m bench.rows data/bench/rows $(REGIONS)
+	docker build --tag pocket-galaxy-api .
+	docker run --rm --read-only --cpus 4 --memory 1500000000 --memory-swap 1500000000 \
+		--publish 127.0.0.1:8000:8000 --volume $(CURDIR)/data/bench/rows:/rows:ro pocket-galaxy-api
 
 # The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.
 archive:
