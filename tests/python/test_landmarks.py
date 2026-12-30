@@ -48,6 +48,8 @@ KNOWN = [
     (71681, 1.35, "0.900", TOLIMAN),
     (1, 5.5, "1.500", centre(RED)),
     (2, 5.5, "1.000", centre(YELLOW)),
+    # Gaia may see it as two sources of magnitude 5.65, beyond the last one of the list.
+    (3, 4.9, "0.500", Position(50, 50)),
 ]
 
 
