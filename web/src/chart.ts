@@ -69,27 +69,38 @@ export function sliceChart(manifest: Slices, last: number | null, found: PixelSh
   };
 }
 
+/** Lights the bars up to a step, or to a place between two of them, and puts the cursor there. */
+export const moveCursor = (root: HTMLElement, at: number): void => root.style.setProperty("--lit", String(at + 1));
+
+/** The bars stay from one drawing to the next. Only the marks and the limits change. */
 export function drawChart(root: HTMLElement, { of, bars, last, limits, ticks }: Chart): void {
-  root.className = of;
-  root.style.setProperty("--steps", String(bars.length));
-  const drawn = bars.map(({ height, mark, wider }, step) => {
-    const bar = make("div", `bar ${step <= (last ?? step) ? "on" : ""} ${step === last ? "last" : ""}`);
-    const level = make("i");
-    level.style.height = `${100 * height}%`;
-    bar.append(level);
-    if (mark !== null) {
-      const own = make("u", wider ? "wider" : "");
-      own.style.bottom = `${100 * mark}%`;
-      bar.append(own);
-    }
-    return bar;
+  const plot = root.querySelector(".plot")!;
+  if (!root.classList.contains(of)) {
+    const row = (): HTMLElement[] => bars.map(({ height }) => {
+      const [bar, level] = [make("div", "bar"), make("i")];
+      level.style.height = `${100 * height}%`;
+      bar.append(level);
+      return bar;
+    });
+    const lit = make("div", "lit");
+    lit.append(...row());
+    plot.replaceChildren(...row(), lit, make("b", "cursor"));
+    root.style.setProperty("--steps", String(bars.length));
+    drawAxis(root.querySelector(".axis")!, ticks);
+  }
+  root.className = last === null ? `${of} whole` : of;
+
+  plot.querySelectorAll("u, .limit").forEach((old) => old.remove());
+  bars.forEach(({ mark, wider }, step) => {
+    if (mark === null) return;
+    const own = make("u", wider ? "wider" : "");
+    own.style.bottom = `${100 * mark}%`;
+    plot.children[step].append(own);
   });
-  const lines = limits.flatMap((at, i) => {
-    if (at === null) return [];
+  limits.forEach((at, i) => {
+    if (at === null) return;
     const line = make("span", i === 0 ? "limit" : "limit own");
     line.style.left = `${100 * at}%`;
-    return [line];
+    plot.append(line);
   });
-  root.querySelector(".plot")!.replaceChildren(...drawn, ...lines);
-  drawAxis(root.querySelector(".axis")!, ticks);
 }

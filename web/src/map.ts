@@ -22,6 +22,8 @@ export interface Picture {
   readonly level: number;
   /** True once something of the sky can be drawn. */
   readonly ready: boolean;
+  /** The step of the slider that is drawn, between two of them on the way from one to the other. */
+  readonly at: number;
   /** Moves by one frame. True when it has to go on at the next one. */
   advance(view: View, now: number, elapsed: number): boolean;
   draw(view: View, now: number): void;
@@ -37,7 +39,6 @@ interface Flight {
 }
 
 const FLIGHT = 1800;
-const FADE = 400;
 const MAX_RATIO = 2;
 
 /** The map of the sky: where it looks, and the moves from one view to the next. */
@@ -49,11 +50,15 @@ export class SkyMap {
   readonly #gl: WebGL2RenderingContext;
   readonly #onDraw: () => void;
   #science: Science | null = null;
-  #wanted: PictureName = "journey";
+  #shown: PictureName = "journey";
+  /** The hidden picture, while it gets ready, and who waits for it. */
+  #next: PictureName | null = null;
+  readonly #waiting: (() => void)[] = [];
   #view: View;
   #flight: Flight | null = null;
   #drawnAt = 0;
   #scheduled = false;
+  #resting = true;
 
   constructor(canvas: HTMLCanvasElement, manifest: Manifest, onDraw: () => void) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
@@ -76,14 +81,22 @@ export class SkyMap {
     return this.#science;
   }
 
-  /** The picture on the screen, or fading in. The journey stays until the other one has something to show. */
   get shown(): PictureName {
-    return this.#wanted === "science" && this.science.ready ? "science" : "journey";
+    return this.#shown;
+  }
+
+  /** Loads a hidden picture where the visitor looks. Resolves once it can be drawn. */
+  async prepare(picture: PictureName): Promise<void> {
+    if (picture === this.#shown) return;
+    this.#next = picture;
+    this.#redraw();
+    await new Promise<void>((resolve) => this.#waiting.push(resolve));
   }
 
   open(picture: PictureName): void {
-    this.#wanted = picture;
-    this.#redraw();
+    this.#shown = picture;
+    this.#next = null;
+    this.#frame(performance.now());
   }
 
   get view(): View {
@@ -143,26 +156,27 @@ export class SkyMap {
 
   #frame(now: number): void {
     this.#scheduled = false;
-    const elapsed = Math.max(0, Math.min(50, now - this.#drawnAt));
+    // After a rest, the first frame starts a move. It has nothing to catch up.
+    const elapsed = this.#resting ? 8 : Math.max(0, Math.min(50, now - this.#drawnAt));
     this.#drawnAt = now;
-    const moves = [this.#advance(now), this.#fade(elapsed)];
-    const covered = this.#science?.opacity === 1;
-    if (!covered) moves.push(this.journey.advance(this.#view, now, elapsed));
-    if (this.#wanted === "science") moves.push(this.science.advance(this.#view, now, elapsed));
-    if (!covered) this.journey.draw(this.#view, now);
-    if (this.#science && this.#science.opacity > 0) this.#science.draw(this.#view, now);
+    const flies = this.#advance(now);
+    const picture = this[this.#shown];
+    const moves = [flies, picture.advance(this.#view, now, elapsed), this.#getReady(now, elapsed)];
+    picture.draw(this.#view, now);
     this.#onDraw();
-    if (moves.includes(true)) this.#redraw();
+    this.#resting = !moves.includes(true);
+    if (!this.#resting) this.#redraw();
   }
 
-  /** Moves from one picture to the other. True when it has to go on at the next frame. */
-  #fade(elapsed: number): boolean {
-    if (!this.#science) return false;
-    const target = this.shown === "science" ? 1 : 0;
-    const step = still.matches ? 1 : elapsed / FADE;
-    const left = target - this.#science.opacity;
-    this.#science.opacity += Math.max(-step, Math.min(step, left));
-    return left !== 0;
+  /** Follows the view with the hidden picture until it has all it needs. True when it has to go on. */
+  #getReady(now: number, elapsed: number): boolean {
+    if (!this.#next) return false;
+    const picture = this[this.#next];
+    const moves = picture.advance(this.#view, now, elapsed);
+    if (!picture.ready) return moves;
+    this.#waiting.splice(0).forEach((resolve) => resolve());
+    if (!moves) this.#next = null;
+    return moves;
   }
 
   /** Moves along the flight. True when it has to go on at the next frame. */

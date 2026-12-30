@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const COLUMNS = 32;
 const ROWS = 18;
@@ -52,6 +52,37 @@ export async function recordLight(page: Page, action: () => Promise<void>): Prom
     state.on = false;
     return state.frames;
   });
+}
+
+/** The places of the top of an element, at every frame, for as long as an action lasts. */
+export async function recordTops(element: Locator, action: () => Promise<void>): Promise<number[]> {
+  const recorder = await element.evaluateHandle((node) => {
+    const state = { on: true, tops: new Set<number>() };
+    const read = (): void => {
+      state.tops.add(node.getBoundingClientRect().y);
+      if (state.on) requestAnimationFrame(read);
+    };
+    read();
+    return state;
+  });
+  await action();
+  return recorder.evaluate((state) => {
+    state.on = false;
+    return [...state.tops];
+  });
+}
+
+/** How many times the light of the whole screen turns back, by more than the eye forgives: a flicker. */
+export function turnsOf(frames: readonly Frame[]): number {
+  const lights = frames.map((frame) => frame.reduce((sum, light) => sum + light, 0) / frame.length);
+  let [turns, way, edge] = [0, 0, lights[0]];
+  for (const light of lights) {
+    // From the last extreme, a small step back is not a turn.
+    if (way * (light - edge) >= 0) edge = light;
+    else if (Math.abs(light - edge) > 0.01 * edge) [turns, way, edge] = [turns + 1, -way, light];
+    if (way === 0) way = Math.sign(light - lights[0]);
+  }
+  return turns;
 }
 
 /** Among the blocks lit at both ends of a recording, the share of their light that the darkest moment keeps. */

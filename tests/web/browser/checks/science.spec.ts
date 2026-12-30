@@ -31,7 +31,7 @@ test("FR-02: a pixel has the limit of the second program, in the panel and in it
   const map = new MapPage(page);
   await map.open();
   await map.visit("Pleiades");
-  await map.show("Science");
+  await map.show("Known distances");
   const { width, height } = await map.size();
   const view = zoomed(lookAt(wholeSky(width, height), PLEIADES), 16);
 
@@ -65,22 +65,35 @@ test("the science view reads its tiles once it is opened, and its slider reads n
   await page.waitForTimeout(300);
   expect(tiles()).toBe(0);
 
-  await map.show("Science");
+  await map.show("Known distances");
   const once = tiles();
   expect(once).toBe(12);
   await page.getByRole("button", { name: "Share known" }).click();
   for (const slice of [0, 9, 17]) await map.slideTo(slice);
   await map.show("Journey");
-  await map.show("Science");
+  await map.show("Known distances");
   await page.waitForTimeout(300);
   expect(tiles()).toBe(once);
+});
+
+test("the limit comes from the whole curve, so its chart has nothing to move", async ({ page }) => {
+  const map = new MapPage(page);
+  await map.open();
+  await map.show("Known distances");
+  await expect(map.slider).toBeDisabled();
+  await page.mouse.click(...await map.bar(5, 18));
+  await expect(map.value).toContainText("G = ");
+
+  await page.getByRole("button", { name: "Share known" }).click();
+  await expect(map.slider).toBeEnabled();
+  await expect(map.value).toHaveText("G < 17");
 });
 
 test("the share up to a magnitude counts the sources of the pixel", async ({ page }) => {
   const map = new MapPage(page);
   await map.open();
   await map.visit("Pleiades");
-  await map.show("Science");
+  await map.show("Known distances");
   await page.getByRole("button", { name: "Share known" }).click();
   await map.slideTo(17);
   const { width, height } = await map.size();

@@ -18,9 +18,8 @@ bool directionAt(vec2 point, out vec3 direction) {
   return true;
 }
 
-// Opacity of a level at a pixel of the finest one, and the place of its data in the textures.
-float tileAt(int level, int finest, out ivec2 place) {
-  int pixel = finest >> (2 * (levels[LEVELS - 1] - levels[level]));
+// Opacity of a level at one of its pixels, and the place of its data in the textures.
+float tileAt(int level, int pixel, out ivec2 place) {
   int tile = firsts[level] + (pixel >> 12);
   vec2 found = texelFetch(slots, ivec2(tile & 63, tile >> 6), 0).rg;
   int slot = int(255.0 * found.x + 0.5);

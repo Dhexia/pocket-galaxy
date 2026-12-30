@@ -1,5 +1,5 @@
 import colorCode from "./color.glsl?raw";
-import { exposureOf, type Exposure } from "./exposure.ts";
+import { exposureOf, towards, type Exposure } from "./exposure.ts";
 import type { Vector } from "./healpix.ts";
 import journeyCode from "./journey.frag.glsl?raw";
 import type { Manifest, Picture } from "./map.ts";
@@ -25,6 +25,13 @@ export interface FoundCounts extends PixelCounts {
   readonly level: number;
 }
 
+/** What the shader needs to light every pixel of a layer: a softness, the logarithm of black, and a scale. */
+function toneOf({ black, white }: Exposure): [number, number, number] {
+  const soft = 0.02 * white;
+  const start = Math.log(black + soft);
+  return [soft, start, 1 / (Math.log(white + soft) - start)];
+}
+
 /** The sources, layer by layer, away from the Sun. */
 export class Journey implements Picture {
   readonly #gl: WebGL2RenderingContext;
@@ -34,8 +41,9 @@ export class Journey implements Picture {
   readonly #sky: TiledSky<JourneyTile, Float32Array>;
   readonly #limit = new Slide(LAYERS - 1);
   #stars: { readonly sources: BrightSources; readonly field: StarField } | null = null;
-  #exposure: Exposure | null = null;
-  #exposureWanted: Exposure | null = null;
+  /** Of the two layers around the limit: on the screen, then what the tiles in view ask for. */
+  #exposures = new Map<number, Exposure>();
+  readonly #wanted = new Map<number, Exposure>();
   #exposedVersion = -1;
 
   constructor(gl: WebGL2RenderingContext, manifest: Manifest, reader: Reader, wake: () => void) {
@@ -70,19 +78,22 @@ export class Journey implements Picture {
   }
 
   get ready(): boolean {
-    return this.#exposure !== null;
+    return this.#exposures.size > 0;
   }
 
-  /** The last layer to show. */
+  get at(): number {
+    return this.#limit.at;
+  }
+
+  /** The last layer to show, or a place between two of them. */
   set limit(layer: number) {
     this.#limit.to = layer;
-    this.#exposureWanted = null;
     this.#wake();
   }
 
   advance(view: View, now: number, elapsed: number): boolean {
     const moves = [
-      this.#limit.advance(elapsed, 110),
+      this.#limit.advance(elapsed, 80),
       this.#sky.advance(view, now, elapsed),
       this.#expose(elapsed),
     ];
@@ -90,11 +101,11 @@ export class Journey implements Picture {
   }
 
   draw(view: View, now: number): void {
-    const exposure = this.#exposure;
-    if (!exposure) return;
+    if (!this.ready) return;
+    const tones = this.#around().flatMap((layer) => toneOf(this.#exposures.get(layer)!));
     this.#sky.draw(view, now, (program) => {
       this.#gl.uniform1f(program.at("limit"), this.#limit.at);
-      this.#gl.uniform2f(program.at("exposure"), exposure.black, exposure.white);
+      this.#gl.uniform3fv(program.at("tones"), tones);
     });
     this.#stars?.field.draw(view, this.#limit.at);
   }
@@ -129,21 +140,23 @@ export class Journey implements Picture {
     return { kind: "star", at: [a, b, c], magnitude: looks[3 * best], color: colors[best], distance: distances[best] };
   }
 
+  #around(): number[] {
+    const near = Math.floor(this.#limit.at);
+    return [near, Math.min(near + 1, LAYERS - 1)];
+  }
+
   #expose(elapsed: number): boolean {
     // The sky appears at once, not tile after tile.
-    if (!this.#exposure && !this.#sky.ready) return false;
-    if (!this.#exposureWanted || this.#exposedVersion !== this.#sky.version) {
-      this.#exposureWanted = exposureOf(this.#sky.kept, this.#limit.to);
-      this.#exposedVersion = this.#sky.version;
-    }
-    const wanted = this.#exposureWanted;
-    this.#exposure ??= wanted;
+    if (!this.ready && !this.#sky.ready) return false;
+    if (this.#exposedVersion !== this.#sky.version) this.#wanted.clear();
+    this.#exposedVersion = this.#sky.version;
     const part = pull(elapsed, 180);
-    const { black, white } = this.#exposure;
-    const near = Math.abs(Math.log(wanted.white / white)) < 0.002 && Math.abs(wanted.black - black) < 0.002 * white;
-    this.#exposure = near
-      ? wanted
-      : { black: black + (wanted.black - black) * part, white: white * (wanted.white / white) ** part };
-    return !near;
+    this.#exposures = new Map(this.#around().map((layer) => {
+      const wanted = this.#wanted.get(layer) ?? exposureOf(this.#sky.kept, layer);
+      this.#wanted.set(layer, wanted);
+      // A layer comes in without any weight, so it can start where it has to be.
+      return [layer, towards(this.#exposures.get(layer) ?? wanted, wanted, part)];
+    }));
+    return [...this.#exposures].some(([layer, exposure]) => exposure !== this.#wanted.get(layer));
   }
 }

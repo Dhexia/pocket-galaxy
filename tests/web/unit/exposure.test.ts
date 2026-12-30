@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { exposureOf, sampleDensity } from "../../../web/src/exposure.ts";
+import { exposureOf, sampleDensity, towards } from "../../../web/src/exposure.ts";
 import { LAYERS, PIXELS } from "../../../web/src/tiles.ts";
 
 // A tile where every pixel of a layer has the same density.
@@ -13,10 +13,12 @@ test("black and white follow the darkest and the brightest tile in view", () => 
   assert.deepEqual(exposureOf(tiles, 15), { black: 1, white: 100 });
 });
 
-test("the exposure moves smoothly between two layers", () => {
+test("each layer has its own exposure, and moves to another one without passing it", () => {
   const tiles = [flat((layer) => 4 ** layer)];
-  assert.equal(exposureOf(tiles, 3).white, 64);
-  assert.ok(Math.abs(exposureOf(tiles, 3.5).white - 128) < 1e-9);
+  const [from, to] = [exposureOf(tiles, 3), exposureOf(tiles, 4)];
+  assert.deepEqual([from.white, to.white], [64, 256]);
+  assert.ok(Math.abs(towards(from, to, 0.5).white - 128) < 1e-9);
+  assert.equal(towards({ ...to, white: 256.1 }, to, 0.5), to, "it stops once the eye sees no difference");
 });
 
 test("pixels outside the data do not change the exposure", () => {

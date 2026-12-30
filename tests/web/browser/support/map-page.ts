@@ -27,11 +27,16 @@ export class MapPage {
     await expect(this.page.locator("body")).toHaveClass(/ready/);
   }
 
-  /** Changes the view, and waits until it is the one on the screen. */
-  async show(view: "Journey" | "Science"): Promise<void> {
-    await this.page.getByRole("button", { name: view, exact: true }).click();
+  tab(view: "Journey" | "Known distances"): Locator {
+    return this.page.getByRole("button", { name: view, exact: true });
+  }
+
+  /** Changes the view, and waits until it is alone on the screen. */
+  async show(view: "Journey" | "Known distances"): Promise<void> {
+    await this.tab(view).click();
     const body = expect(this.page.locator("body"));
-    await (view === "Science" ? body : body.not).toHaveClass(/science/);
+    await (view === "Known distances" ? body : body.not).toHaveClass(/science/);
+    await this.page.waitForFunction(() => document.getAnimations().length === 0);
   }
 
   /** Flies to a place of the list. */
