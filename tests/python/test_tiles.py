@@ -9,7 +9,7 @@ import pytest
 from lsdb_copy import start, write_partition
 
 from pocket_galaxy.database import connect
-from pocket_galaxy.fetch import Pixel
+from pocket_galaxy.fetch import Pixel, fetch_regions
 from pocket_galaxy.tiles import LEVELS, build
 from pocket_galaxy.tiles.verify import read_point_map, verify
 
@@ -228,6 +228,49 @@ def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_pat
     assert not list((tmp_path / "again/catalogue").rglob("*.parquet"))
 
 
+def test_counts_made_with_other_rules_are_refused(
+    sky: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    monkeypatch.setitem(LEVELS, "science", (6, 7))
+
+    with pytest.raises(ValueError, match="work holds counts made with other rules"):
+        build(sky, tmp_path / "work", tmp_path / "site")
+
+
+def test_a_shorter_list_leaves_no_old_tile(sky: str, tmp_path: Path) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    fetch_regions(sky, ["0010"], tmp_path / "region")
+
+    build(f"{tmp_path / 'region'}/", tmp_path / "work", tmp_path / "site")
+
+    assert json.loads((tmp_path / "site/manifest.json").read_text())["sources"] == SOURCES
+
+
+def test_levels_that_disagree_stop_the_build(sky: str, tmp_path: Path) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    counts = tmp_path / "work/science" / PARTITIONS[0].partition
+    duckdb.execute(f"COPY (FROM '{counts}' OFFSET 1) TO '{tmp_path}/short.parquet'")
+    (tmp_path / "short.parquet").replace(counts)
+
+    with pytest.raises(ValueError, match="do not hold the same number of sources"):
+        build(sky, tmp_path / "work", tmp_path / "site")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        "5.0, 'nan'::DOUBLE, -0.04, false, 12.0",  # above 10 for DuckDB, so a known distance
+        "5.0, 50.0, -0.04, false, NULL",  # would join the brightest sources
+    ],
+)
+def test_a_value_that_would_be_miscounted_is_refused(tmp_path: Path, values: str) -> None:
+    source = write_sources(tmp_path, f"({start(PARTITIONS[0])}, 0, {values}, 1.0)")
+
+    with pytest.raises(ValueError, match="1 with a value that cannot be counted"):
+        build(source, tmp_path / "work", tmp_path / "site")
+
+
 @pytest.fixture
 def published(sky: str) -> list[int]:
     """What LSDB would publish for this sky: the sources of each pixel of level 8."""
@@ -253,6 +296,16 @@ def test_tiles_that_match_the_published_map(sky: str, site: Path, published: lis
     published[-1] = 5  # outside the partitions of this sky
 
     assert verify(sky, site, published) == 2 * SOURCES
+
+
+def test_the_full_sky_leaves_no_pixel_out(
+    sky: str, site: Path, published: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("pocket_galaxy.tiles.verify.LSDB", sky)
+    published[-1] = 5  # in a partition that the list forgets
+
+    with pytest.raises(ValueError, match=r"journey: 1 pixels differ.*pixel 786431, with 0 sources"):
+        verify(sky, site, published)
 
 
 def test_a_source_in_the_wrong_pixel_is_refused(sky: str, site: Path, published: list[int]) -> None:

@@ -23,8 +23,7 @@ def test_distance_of_the_pleiades() -> None:
             FROM read_parquet($file)
             WHERE
                 (pmra - $pmra) ** 2 + (pmdec - $pmdec) ** 2 < 3 ** 2
-                AND unreliable_astrometry IS DISTINCT FROM true
-                AND tentative_parallax_bias IS NOT NULL
+                AND is_known(parallax_over_error, unreliable_astrometry, tentative_parallax_bias)
             """,
             {"file": str(PLEIADES), **CLUSTER_MOTION},
         ).fetchall()

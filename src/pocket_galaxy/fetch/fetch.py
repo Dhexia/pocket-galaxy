@@ -61,16 +61,18 @@ def check_partition(file: Path, pixel: Pixel, rows: int) -> None:
     query = (SQL / "partition_check.sql").read_text()
     with connect() as db:
         parameters = {"file": str(file), **pixel._asdict()}
-        [(found, out_of_order, outside)] = db.execute(query, parameters).fetchall()
-    if (found, out_of_order, outside) != (rows, 0, 0):
+        [(found, *faults)] = db.execute(query, parameters).fetchall()
+    if found != rows or any(faults):
+        out_of_order, outside, uncountable = faults
         raise ValueError(
             f"{pixel.partition}: {found} rows instead of {rows}, "
-            f"{out_of_order} out of order, {outside} outside the pixel"
+            f"{out_of_order} out of order, {outside} outside the pixel, "
+            f"{uncountable} with a value that cannot be counted"
         )
 
 
-def fetch_partition(source: str, pixel: Pixel, columns: tuple[str, ...], folder: Path) -> Path:
-    """Copy some columns of a partition. The file gets its final name once it is checked."""
+def fetch_partition(source: str, pixel: Pixel, folder: Path) -> Path:
+    """Copy the columns of the tiles. The file gets its final name once it is checked."""
     target = folder / pixel.partition
     if target.exists():
         return target
@@ -81,7 +83,7 @@ def fetch_partition(source: str, pixel: Pixel, columns: tuple[str, ...], folder:
         db.execute("SET memory_limit = '4GB'")
         remote = source + pixel.partition
         [(rows,)] = db.execute("SELECT num_rows FROM parquet_file_metadata(?)", [remote]).fetchall()
-        selected = db.read_parquet(remote).select(", ".join(columns))
+        selected = db.read_parquet(remote).select(", ".join(TILE_COLUMNS))
         selected.write_parquet(str(draft), compression="zstd")
     check_partition(draft, pixel, rows)
     draft.replace(target)
@@ -94,7 +96,9 @@ def fetch_regions(source: str, names: list[str], folder: Path) -> None:
     partitions = read_partitions(source)
     for pixel in partitions:
         if any(pixel.overlaps(region) for region in regions):
-            print(fetch_partition(source, pixel, TILE_COLUMNS, folder))
+            print(fetch_partition(source, pixel, folder))
     held = [pixel for pixel in partitions if (folder / pixel.partition).exists()]
     lines = ["Norder,Npix", *(f"{level},{number}" for level, number in held)]
-    (folder / "partition_info.csv").write_text("\n".join(lines) + "\n")
+    draft = folder / "partition_info.tmp"
+    draft.write_text("\n".join(lines) + "\n")
+    draft.replace(folder / "partition_info.csv")

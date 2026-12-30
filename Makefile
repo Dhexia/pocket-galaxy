@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser fetch build verify serve measure-map pictures sizes hr survey layers extracts
+.PHONY: check check-python check-web check-browser fetch build build-1gb verify serve measure-map pictures sizes hr survey layers extracts
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -32,6 +32,13 @@ fetch:
 
 build:
 	uv run --locked python -m pocket_galaxy.tiles $(SOURCE) data/build data/site
+
+# The same build where the kernel kills it beyond 1 GB, swap included. The peak is its last line.
+build-1gb:
+	docker run --rm --memory 1000000000 --memory-swap 1000000000 --user $(shell id -u):$(shell id -g) \
+		--volume $(CURDIR):/project --workdir /project --env HOME=/tmp --env UV_PROJECT_ENVIRONMENT=/tmp/venv \
+		ghcr.io/astral-sh/uv:0.12.5-python3.13-trixie-slim \
+		uv run --locked --no-dev python -m pocket_galaxy.tiles $(SOURCE) data/build data/site
 
 # The tiles against the map of counts that LSDB publishes (6 MB). Takes the same SOURCE as make build.
 verify:

@@ -7,6 +7,7 @@ COPY (
         pmra,
         pmdec,
         parallax,
+        parallax_over_error,
         tentative_parallax_bias,
         unreliable_astrometry,
         phot_g_mean_mag

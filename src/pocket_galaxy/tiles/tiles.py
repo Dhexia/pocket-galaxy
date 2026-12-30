@@ -4,9 +4,8 @@ from pathlib import Path
 
 import duckdb
 
-from pocket_galaxy.database import connect
+from pocket_galaxy.database import RULES, connect
 from pocket_galaxy.fetch import (
-    TILE_COLUMNS,
     Pixel,
     fetch_partition,
     read_partitions,
@@ -28,12 +27,25 @@ def write_query(
     draft.replace(target)
 
 
+def check_rules(work: Path) -> None:
+    """Keep the queries next to the counts they make, and refuse the counts of other queries."""
+    names = (*LEVELS, "bright")
+    counts = [(SQL / f"{name}_counts.sql").read_text() for name in names]
+    queries = "\n".join([f"-- Levels: {LEVELS}", RULES, *counts])
+    record = work / "queries.sql"
+    if not record.exists():
+        work.mkdir(parents=True, exist_ok=True)
+        record.write_text(queries)
+    if record.read_text() != queries:
+        raise ValueError(f"{work} holds counts made with other rules. Delete it to count again")
+
+
 def count_partition(source: str, pixel: Pixel, work: Path) -> None:
     """Count a partition at the finest levels, and keep no copy of the catalogue."""
     targets = {name: work / name / pixel.partition for name in (*LEVELS, "bright")}
     if all(target.exists() for target in targets.values()):
         return
-    copy = fetch_partition(source, pixel, TILE_COLUMNS, work / "catalogue")
+    copy = fetch_partition(source, pixel, work / "catalogue")
     with connect() as db:
         for name, target in targets.items():
             finest = {"level": LEVELS[name][-1]} if name in LEVELS else {}
@@ -48,10 +60,13 @@ def write_tiles(
     finest, level = levels
     for number in range(12 * 4 ** (level - TILE_DEPTH)):
         tile = Pixel(level - TILE_DEPTH, number)
+        target = folder / f"{number}.parquet"
         files = [file for pixel, file in counts.items() if pixel.overlaps(tile)]
         if files:
             parameters = {"files": files, "finest": finest, "level": level, "tile": number}
-            write_query(db, folder.parent.name, parameters, folder / f"{number}.parquet")
+            write_query(db, folder.parent.name, parameters, target)
+        else:
+            target.unlink(missing_ok=True)  # from an earlier list of partitions
 
 
 def add_up(db: duckdb.DuckDBPyConnection, folder: Path, columns: str) -> list[int]:
@@ -81,9 +96,11 @@ def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> N
 
 
 def build(source: str, work: Path, site: Path) -> None:
+    check_rules(work)
     partitions = read_partitions(source)
-    for pixel in partitions:
+    for done, pixel in enumerate(partitions, 1):
         count_partition(source, pixel, work)
+        print(f"{done}/{len(partitions)} {pixel.partition}", flush=True)
 
     totals = set()
     with connect() as db:
