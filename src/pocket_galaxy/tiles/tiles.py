@@ -98,8 +98,9 @@ def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> N
 def build(source: str, work: Path, site: Path) -> None:
     check_rules(work)
     partitions = read_partitions(source)
-    for pixel in partitions:
+    for done, pixel in enumerate(partitions, 1):
         count_partition(source, pixel, work)
+        print(f"{done}/{len(partitions)} {pixel.partition}", flush=True)
 
     totals = set()
     with connect() as db:

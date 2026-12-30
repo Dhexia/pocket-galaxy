@@ -27,15 +27,16 @@ flowchart LR
 | Property | How | Proof |
 |---|---|---|
 | **Reads little** | Parquet is read by column over HTTP: 7 columns of 123, a tenth of the bytes in the ESA files. | [`column_sizes.csv`](docs/column_sizes.csv) |
-| **Never sorts two billion rows** | The source is the [LSDB](https://lsdb.io) copy, already in the order of the sky. The order is checked, not assumed. | [`partitions.csv`](docs/survey/partitions.csv) |
+| **Never sorts two billion rows** | The source is the [LSDB](https://lsdb.io) copy, already in the order of the sky. The order is checked, not assumed. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Never stores the catalogue** | Partitions are read one at a time: copied, checked, counted, deleted. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Refuses bad input** | The rows, their order and their place in the sky are checked. The first difference stops the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Restarts safely** | A file gets its final name once it is complete. An interrupted build resumes and gives the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Loses no row** | Every zoom level must hold the same number of sources, or the build fails. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Agrees with an outside count** | Each pixel of level 8 has the number of sources that LSDB publishes for it. | `make verify` |
 
-The full build must fit in 1 GB of memory. This is a target, not yet a result. The [design document](docs/design.pdf) gives
-the requirements, the decisions and the alternatives that were rejected.
+The full build must fit in 1 GB of memory. This is a target, not yet a result: `make build-1gb` runs it in a container
+with that limit, and prints the peak. The [design document](docs/design.pdf) gives the requirements, the decisions and the
+alternatives that were rejected.
 
 ## Run it
 
