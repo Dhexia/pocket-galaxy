@@ -8,9 +8,10 @@ x-engine: &engine
   memswap_limit: ${MEMORY}
 
 # A server starts hundreds of times: its client waits as little as possible. Once started, it is left alone.
+# After start_period, a probe comes once an hour: a server that repairs its files must answer before.
 x-often: &often
   interval: 1h
-  start_period: 60s
+  start_period: 10m
   start_interval: 500ms
 
 services:
