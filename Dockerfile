@@ -1,4 +1,4 @@
-# The local API: make api. The map has no server.
+# The local API, started by compose.yaml. The map has no server.
 
 # Fixed by digest, since a tag can move.
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.5-python3.13-trixie-slim@sha256:d1e005e6f5aac724b7554db95f1c128a77d8d35b59ebe70e188852b4bdad3a3d
