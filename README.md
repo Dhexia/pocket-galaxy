@@ -4,7 +4,7 @@ An out-of-core batch pipeline that pre-aggregates [Gaia DR4](https://www.cosmos.
 and 581 GB of Parquet, into 172 MB of static tiles. The map is served without a database or an API. The project shows
 which queries a pre-aggregate can serve, and will measure what the others cost in three engines.
 
-[![Open the map](docs/open-map.webp)](https://dhexia.github.io/pocket-galaxy/)
+[![Open the map](docs/open-map.svg)](https://dhexia.github.io/pocket-galaxy/)
 
 ![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 665 MB of partial aggregates, 172 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
 
