@@ -24,7 +24,21 @@ export interface Sources {
   readonly distances: readonly (number | null)[];
 }
 
-export const layerOf = (distance: number | null, bounds: readonly number[]): number =>
+/** What Gaia gives for the distance of a source, in milliarcseconds. Any of it can be missing. */
+export interface ParallaxMeasure {
+  readonly parallax: number | null;
+  readonly overError: number | null;
+  readonly bias: number | null;
+  readonly unreliable: boolean | null;
+}
+
+/** In parsecs, or null when it is not known to about 10%: is_known and distance, in rules.sql. */
+export function distanceOf({ parallax, overError, bias, unreliable }: ParallaxMeasure): number | null {
+  if (parallax === null || overError === null || bias === null) return null;
+  return overError > 10 && unreliable !== true ? 1000 / Math.max(0.001, parallax - bias) : null;
+}
+
+export const layerOf =(distance: number | null, bounds: readonly number[]): number =>
   distance === null ? LAYERS - 1 : bounds.filter((bound) => bound < distance).length;
 
 export function packSources(origin: Origin, sources: readonly Source[], bounds: readonly number[]): Sources {

@@ -124,7 +124,7 @@ esa-files:
 
 # The files that the tests read. The tiles come from make fetch and make build.
 extracts:
-	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky', 'blocks')]"
+	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky', 'blocks', 'distances')]"
 	cp data/site/journey/6/0.parquet tests/data/journey-6-0.parquet
 	cp data/site/science/8/1.parquet tests/data/science-8-1.parquet
 	uv run --locked python tests/generate/limits.py 'data/lsdb/dataset/*/*/*.parquet' tests/data/limits.parquet
