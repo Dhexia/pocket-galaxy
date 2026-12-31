@@ -1,7 +1,7 @@
 import type { Movable, Place } from "./gestures.ts";
 import type { Vector } from "./healpix.ts";
 import { Journey } from "./journey.ts";
-import { still } from "./motion.ts";
+import { eased, still } from "./motion.ts";
 import { Reader } from "./reader.ts";
 import { Science } from "./science.ts";
 import { directionAt, hold, lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } from "./view.ts";
@@ -220,7 +220,7 @@ export class SkyMap implements Movable {
     if (!this.#flight) return false;
     const { way, start, duration } = this.#flight;
     const time = Math.max(0, Math.min(1, (now - start) / duration));
-    this.#view = way.at(time * time * (3 - 2 * time));
+    this.#view = way.at(eased(time));
     if (time === 1) this.#flight = null;
     return true;
   }
