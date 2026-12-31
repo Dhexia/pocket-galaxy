@@ -115,7 +115,7 @@ test("a visitor without a pointer can go to a place and read it", async ({ page 
   const map = new MapPage(page);
   await map.open();
 
-  await page.getByRole("button", { name: "Pleiades" }).focus();
+  await map.place("Pleiades").focus();
   await page.keyboard.press("Enter");
   await map.arriveAt("Pleiades");
   await map.sky.focus();
@@ -131,7 +131,7 @@ test("the map reaches the place even if its size changes on the way", async ({ p
   const map = new MapPage(page);
   await map.open();
 
-  await page.getByRole("button", { name: "Pleiades" }).click();
+  await map.place("Pleiades").click();
   await page.setViewportSize({ width: 1000, height: 600 });
 
   await map.arriveAt("Pleiades");
