@@ -22,7 +22,9 @@ def describe() -> dict[str, object]:
         "processor": model.removeprefix("Model name:").strip(),
         "physical_cores": len(physical_cores()),
         "memory_bytes": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
-        "disks": lines("lsblk", "--nodeps", "--noheadings", "--output", "NAME,SIZE,MODEL"),
+        "disks": lines(
+            "lsblk", "--nodeps", "--noheadings", "--output", "NAME,SIZE,MODEL", "--exclude", "7"
+        ),
         "kernel": platform.release(),
         "docker": lines("docker", "version", "--format", "{{.Server.Version}}")[0],
         "python": platform.python_version(),

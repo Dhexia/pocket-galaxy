@@ -15,7 +15,6 @@ CORES = 8
 # Seconds before a query is stopped, and seconds of work for several clients.
 LIMIT = 600
 MINUTE = 60
-CLIENT = ("-m", "bench.runs.client")
 ENGINE_ERRORS = ("duckdb.", "clickhouse_connect.", "psycopg.")
 
 
@@ -38,29 +37,40 @@ def start_server(name: str, env: dict[str, str]) -> str:
     return output("docker", "inspect", "--format", "{{.State.Pid}}", container, env=env)
 
 
-def client_command(case: Case, source_id: int, folder: Path, env: dict[str, str]) -> list[str]:
-    question = [case.engine, case.table.name, case.query, str(source_id), "--limit", str(LIMIT)]
+def question(case: Case, source_id: int) -> list[str]:
+    asked = [case.engine, case.table.name, case.query, str(source_id), "--limit", str(LIMIT)]
     if case.series == "clients":
-        question += ["--clients", str(case.clients), "--seconds", str(MINUTE)]
-    else:
-        question += ["--times", str(len(case.runs))]
-    if case.series == "systemd":
-        limits = [
-            f"MemoryMax={env['MEMORY']}",
-            "MemorySwapMax=0",
-            "IOAccounting=yes",
-            f"AllowedCPUs={env['CPUS']}",
-            f"CPUQuota={CORES}00%",
-        ]
-        scope = ["systemd-run", "--scope", "--quiet", *(f"--property={limit}" for limit in limits)]
-        return [*scope, sys.executable, *CLIENT, str(folder), *question]
-    if case.engine == "duckdb":
-        return ["docker", "compose", "run", "--rm", "--no-TTY", "duckdb", "/data", *question]
-    process = start_server(case.engine, env)
+        return [*asked, "--clients", str(case.clients), "--seconds", str(MINUTE)]
+    return [*asked, "--times", str(len(case.runs))]
+
+
+def same_limits_without_docker(env: dict[str, str]) -> list[str]:
+    limits = {
+        "MemoryMax": env["MEMORY"],
+        "MemorySwapMax": "0",
+        "AllowedCPUs": env["CPUS"],
+        "CPUQuota": f"{CORES}00%",
+        "IOAccounting": "yes",
+    }
+    properties = [f"--property={name}={value}" for name, value in limits.items()]
+    return ["systemd-run", "--scope", "--quiet", *properties]
+
+
+def on_the_other_cores() -> list[str]:
     others = physical_cores()[CORES:]
-    pinned = ["taskset", "--cpu-list", ",".join(map(str, others))] if others else []
-    client = [sys.executable, *CLIENT, str(folder), *question, "--process", process]
-    return [*pinned, *client]
+    return ["taskset", "--cpu-list", ",".join(map(str, others))] if others else []
+
+
+def start(case: Case, source_id: int, folder: Path, env: dict[str, str]) -> list[str]:
+    """Start the server, if the engine has one. Give the command of the client."""
+    asked = question(case, source_id)
+    client = [sys.executable, "-m", "bench.runs.client", str(folder), *asked]
+    if case.series == "systemd":
+        return [*same_limits_without_docker(env), *client]
+    if case.engine == "duckdb":
+        return ["docker", "compose", "run", "--rm", "--no-TTY", "duckdb", "/data", *asked]
+    process = start_server(case.engine, env)
+    return [*on_the_other_cores(), *client, "--process", process]
 
 
 def failure(done: CompletedProcess[str]) -> str:
@@ -89,7 +99,7 @@ def execute(case: Case, source_id: int, folder: Path) -> tuple[list[dict[str, fl
     }
     stop_engines(env)
     empty_disk_cache()
-    command = client_command(case, source_id, folder, env)
-    done = run(command, env=env, stdin=DEVNULL, capture_output=True, text=True)
+    client = start(case, source_id, folder, env)
+    done = run(client, env=env, stdin=DEVNULL, capture_output=True, text=True)
     measures = [json.loads(line) for line in done.stdout.splitlines()]
     return measures, failure(done) if done.returncode else ""
