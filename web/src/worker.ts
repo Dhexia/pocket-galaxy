@@ -4,6 +4,7 @@ import { centreOf } from "./healpix.ts";
 import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
 import { packSources, type Sources } from "./sources.ts";
+import { packPoints, type SpacePoints } from "./space-points.ts";
 import { COLOR_STEP, drawable, LAYERS, PIXELS, readColumns, runningTotals, stepDistance, type Columns, type Tile } from "./tiles.ts";
 
 export interface JourneyTile extends Tile {
@@ -84,7 +85,14 @@ async function sciencePixel(
   return columns && pixelShares(columns, level, pixel, bounds);
 }
 
-const work = { journeyTile, journeyPixel, brightSources, closeSources, scienceTile, sciencePixel };
+async function spaceSample(url: string, level: number): Promise<SpacePoints> {
+  const columns = await open(url);
+  // Unlike a tile, which can be outside the data, a sample always exists.
+  if (!columns) throw new Error(`${url} is missing`);
+  return packPoints(columns, level);
+}
+
+const work = { journeyTile, journeyPixel, brightSources, closeSources, scienceTile, sciencePixel, spaceSample };
 export type Work = typeof work;
 
 self.addEventListener("message", async ({ data: { id, name, parameters } }: MessageEvent<Request>) => {
