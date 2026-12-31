@@ -8,9 +8,10 @@ from rows import write_catalogue
 
 from bench.answers import digest, rows
 from bench.compare import answers, compare
-from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open_engine, workload
+from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open_engine, statements
+from bench.engines.postgres import Postgres
 from bench.load import load
-from bench.tables import TABLES, Table, random_sources, write_samples
+from bench.tables import TABLES, Table, magnitude_bounds, random_sources, write_samples
 from pocket_galaxy.fetch import region_pixel
 from pocket_galaxy.position import Position, centre, separation
 
@@ -36,8 +37,9 @@ def engines(folder: Path) -> dict[str, Engine]:
 
 @pytest.mark.parametrize("query", QUERIES)
 def test_the_engines_agree(engines: dict[str, Engine], folder: Path, query: str) -> None:
-    [source_id] = random_sources(ALL_ROWS.files(folder), 1)
-    found = {name: answers(name, engine, query, source_id) for name, engine in engines.items()}
+    files = ALL_ROWS.files(folder)
+    [parameter] = magnitude_bounds(files, [10]) if query == "q6" else random_sources(files, 1)
+    found = {name: answers(name, engine, query, str(parameter)) for name, engine in engines.items()}
 
     assert all(found["duckdb"])
     assert digest(found["clickhouse"]) == digest(found["duckdb"])
@@ -66,7 +68,7 @@ def test_an_interrupted_load_starts_again(folder: Path, name: str) -> None:
 
 @pytest.mark.parametrize("name", ENGINES)
 def test_the_ranges_of_the_cone_change_nothing(engines: dict[str, Engine], name: str) -> None:
-    for query in workload(name, 0)["q1"]:
+    for query in statements(name, "q1"):
         start, end = query.index("healpix29 BETWEEN"), query.index(")", query.index("BETWEEN"))
         everywhere = query[:start] + "healpix29 >= 0" + query[end:]
         assert engines[name].answer(everywhere) == engines[name].answer(query)
@@ -81,7 +83,7 @@ def test_a_cone_counts_the_sources_within_its_radius(
         for region in CONES
     ]
 
-    found = answers("duckdb", engines["duckdb"], "q1", 0)
+    found = answers("duckdb", engines["duckdb"], "q1")
 
     assert [int(count) for answer in found for count, _ in rows(answer)] == expected
     assert all(0 < count < 3000 for count in expected)
@@ -90,7 +92,7 @@ def test_a_cone_counts_the_sources_within_its_radius(
 def test_the_edges_of_the_rules(engines: dict[str, Engine], folder: Path) -> None:
     [source] = duckdb.execute(f"SELECT count(*) FROM '{folder}/rows/*.parquet'").fetchall()
     per_pixel, fast = (
-        [row for answer in answers("duckdb", engines["duckdb"], query, 0) for row in rows(answer)]
+        [row for answer in answers("duckdb", engines["duckdb"], query) for row in rows(answer)]
         for query in ("q5", "q3")
     )
 
@@ -102,3 +104,34 @@ def test_the_edges_of_the_rules(engines: dict[str, Engine], folder: Path) -> Non
         WHERE pmra IN (30.001::FLOAT, -80) AND ruwe IN (1, 1.4::FLOAT)
     """).fetchall()
     assert sum(int(total) for _, total in fast) == expected[0]
+
+
+@pytest.mark.parametrize(
+    ("query", "column"), [("q2", "source_id"), ("q6", "phot_g_mean_mag")], ids=["q2", "q6"]
+)
+def test_postgres_uses_the_plan_that_it_is_told(
+    engines: dict[str, Engine], folder: Path, query: str, column: str
+) -> None:
+    files = ALL_ROWS.files(folder)
+    [parameter] = magnitude_bounds(files, [1]) if query == "q6" else random_sources(files, 1)
+    [text] = statements("postgres", query, str(parameter))
+    expected = digest([engines["postgres"].answer(text)])
+    plans = {
+        plan: open_engine("postgres", ALL_ROWS, folder, plan) for plan in ("", "btree", "scan")
+    }
+    server = plans[""]
+    assert isinstance(server, Postgres)
+
+    server.build_btree(column)
+
+    try:
+        found = {
+            plan: held.explain(text) for plan, held in plans.items() if isinstance(held, Postgres)
+        }
+        assert found["btree"].index == f"sources_{column}"
+        assert found["scan"].node == "Seq Scan"
+        assert found["scan"].blocks == server.value("SELECT pg_relation_size('sources')") / 8192
+        assert found["btree"].blocks < found["scan"].blocks
+        assert {digest([held.answer(text)]) for held in plans.values()} == {expected}
+    finally:
+        server.drop_btree(column)

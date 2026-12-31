@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import quantiles
 
 from bench.answers import count_rows, digest
-from bench.engines import open_engine, workload
+from bench.engines import open_engine, statements
 from bench.runs.kernel import between, counters, group_of, most_read
 from bench.runs.results import Duration, Measure
 from bench.tables import TABLES, Table
@@ -34,14 +34,15 @@ class Question:
     engine: str
     table: Table
     query: str
-    source_id: int
     folder: Path
+    parameter: str = ""
+    plan: str = ""
 
     def connect(self) -> Ask:
         """A new connection, as a function: it asks once, and gives the answers."""
-        engine = open_engine(self.engine, self.table, self.folder)
-        statements = workload(self.engine, self.source_id)[self.query]
-        return lambda: [engine.answer(statement) for statement in statements]
+        engine = open_engine(self.engine, self.table, self.folder, self.plan)
+        texts = statements(self.engine, self.query, self.parameter)
+        return lambda: [engine.answer(text) for text in texts]
 
 
 def weigh(answers: list[bytes]) -> int:
@@ -153,7 +154,8 @@ def main() -> None:
     parser.add_argument("engine")
     parser.add_argument("table", choices=[table.name for table in TABLES])
     parser.add_argument("query")
-    parser.add_argument("source_id", type=int)
+    parser.add_argument("--parameter", default="", help="what Q2 or Q6 looks for")
+    parser.add_argument("--plan", default="", help="the plan imposed on PostgreSQL")
     parser.add_argument("--process", default="self", help="a process of the engine")
     parser.add_argument(
         "--limit", type=int, required=True, help="seconds before a query is stopped"
@@ -164,7 +166,7 @@ def main() -> None:
     given = parser.parse_args()
 
     [table] = [table for table in TABLES if table.name == given.table]
-    question = Question(given.engine, table, given.query, given.source_id, given.folder)
+    question = Question(given.engine, table, given.query, given.folder, given.parameter, given.plan)
     group = group_of(given.process)
     if given.clients:
         measure, durations = several_clients(

@@ -1,6 +1,8 @@
 """The samples of the measurements, drawn from the rows already on the disk."""
 
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from bench.tables.table import Table
 from pocket_galaxy.database import connect
@@ -29,8 +31,17 @@ def write_samples(folder: Path) -> None:
     write("shuffle.sql", small, *shuffled)
 
 
-def random_sources(files: list[Path], count: int) -> list[int]:
-    query = (FOLDER / "random_sources.sql").read_text()
+def ask(query: str, sources: list[Path], **parameters: object) -> list[tuple[Any, ...]]:
+    files = [str(file) for file in sources]
     with connect() as db:
-        drawn = db.execute(query, {"files": [str(file) for file in files], "count": count})
-        return [source_id for (source_id,) in drawn.fetchall()]
+        rows = db.execute((FOLDER / query).read_text(), {"files": files, **parameters})
+        return list(rows.fetchall())
+
+
+def random_sources(files: list[Path], count: int) -> list[int]:
+    return [source_id for (source_id,) in ask("random_sources.sql", files, count=count)]
+
+
+def magnitude_bounds(files: list[Path], shares: Sequence[float]) -> list[float]:
+    [(bounds,)] = ask("bounds.sql", files, shares=list(shares))
+    return list(bounds)

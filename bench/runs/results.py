@@ -9,11 +9,21 @@ from pathlib import Path
 
 from bench.runs.protocol import Case
 
-CASE = ("series", "engine", "table", "memory_gb", "query", "repetition", "clients")
+CASE = (
+    "series",
+    "engine",
+    "plan",
+    "table",
+    "memory_gb",
+    "query",
+    "share",
+    "repetition",
+    "clients",
+)
 COLUMNS = (
     *CASE,
     "run",
-    "source_id",
+    "parameter",
     "seconds",
     "queries",
     "median_seconds",
@@ -49,9 +59,11 @@ def key(case: Case) -> tuple[str, ...]:
     return (
         case.series,
         case.engine,
+        case.plan,
         case.table.name,
         str(case.memory),
         case.query,
+        "" if case.share is None else str(case.share),
         str(case.repetition),
         str(case.clients),
     )
@@ -65,10 +77,12 @@ def write_durations(file: Path, durations: list[Duration]) -> None:
         writer.writerows(durations)
 
 
-def append(folder: Path, case: Case, source_id: int, result: Result) -> None:
+def append(folder: Path, case: Case, parameter: str, result: Result) -> None:
     """The runs of a case enter the file together: an interrupted case leaves nothing."""
     if result.durations:
-        write_durations(folder / "clients" / f"{'-'.join(key(case))}.csv.gz", result.durations)
+        write_durations(
+            folder / "clients" / f"{'-'.join(filter(None, key(case)))}.csv.gz", result.durations
+        )
     file = folder / "runs.csv"
     failure = result.failure
     new = not file.exists()
@@ -77,7 +91,7 @@ def append(folder: Path, case: Case, source_id: int, result: Result) -> None:
         if new:
             writer.writeheader()
         for run, measure in zip_longest(case.runs, result.measures):
-            row = dict(zip(CASE, key(case), strict=True)) | {"run": run, "source_id": source_id}
+            row = dict(zip(CASE, key(case), strict=True)) | {"run": run, "parameter": parameter}
             if measure is None:
                 writer.writerow(row | {"failure": failure})
                 failure = "not run, the cold run failed"
@@ -103,5 +117,5 @@ def disagreements(folder: Path) -> list[tuple[str, ...]]:
     digests = defaultdict(set)
     for row in read(folder):
         if row["digest"]:
-            digests[row["table"], row["query"], row["source_id"]].add(row["digest"])
+            digests[row["table"], row["query"], row["parameter"]].add(row["digest"])
     return [question for question, found in digests.items() if len(found) > 1]

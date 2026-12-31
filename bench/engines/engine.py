@@ -28,8 +28,11 @@ def holders(table: Table) -> tuple[str, ...]:
     return COLUMN_ENGINES if table.shuffled else ENGINES
 
 
-def open_engine(name: str, table: Table, folder: Path) -> Engine:
-    """Each engine imports its own client: that of DuckDB shares the memory limit of the engine."""
+def open_engine(name: str, table: Table, folder: Path, plan: str = "") -> Engine:
+    """Each engine imports its own client: that of DuckDB shares the memory limit of the engine.
+
+    Only PostgreSQL can be told its plan.
+    """
     match name:
         case "duckdb":
             from bench.engines.duckdb import DuckDB
@@ -42,5 +45,5 @@ def open_engine(name: str, table: Table, folder: Path) -> Engine:
         case "postgres":
             from bench.engines.postgres import Postgres
 
-            return Postgres(int(os.environ["POSTGRES_PORT"]), table)
+            return Postgres(int(os.environ["POSTGRES_PORT"]), table, plan)
     raise ValueError(f"{name} is not one of {', '.join(ENGINES)}")

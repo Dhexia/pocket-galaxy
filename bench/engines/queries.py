@@ -1,4 +1,4 @@
-"""The five queries of the protocol, in the dialect of each engine."""
+"""The queries of the protocol, in the dialect of each engine."""
 
 from math import cos, radians, sin
 from pathlib import Path
@@ -8,7 +8,7 @@ from pocket_galaxy.fetch import region_pixel
 from pocket_galaxy.position import centre
 
 FOLDER = Path(__file__).parent
-QUERIES = ("q1", "q2", "q3", "q4", "q5")
+QUERIES = ("q1", "q2", "q3", "q4", "q5", "q6")
 CONES = ("0010", "31301", "7003002")
 RADIUS = 1.0
 
@@ -32,12 +32,9 @@ def cone(engine: str, region: str) -> str:
     )
 
 
-def workload(engine: str, source_id: int) -> dict[str, list[str]]:
-    """The times of the three cones are added."""
-    return {
-        "q1": [cone(engine, region) for region in CONES],
-        "q2": [read(engine, "q2", source_id=source_id)],
-        "q3": [read(engine, "q3")],
-        "q4": [read(engine, "q4")],
-        "q5": [read(engine, "q5")],
-    }
+def statements(engine: str, query: str, parameter: str = "") -> list[str]:
+    """The parameter is the source of Q2, or the faintest magnitude of Q6."""
+    if query == "q1":
+        # The times of the three cones are added.
+        return [cone(engine, region) for region in CONES]
+    return [read(engine, query, parameter=parameter)]

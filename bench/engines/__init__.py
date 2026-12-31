@@ -1,5 +1,5 @@
 from bench.engines.engine import ENGINES, Engine, holders, open_engine
-from bench.engines.queries import CONES, QUERIES, RADIUS, workload
+from bench.engines.queries import CONES, QUERIES, RADIUS, statements
 
 __all__ = [
     "CONES",
@@ -9,5 +9,5 @@ __all__ = [
     "Engine",
     "holders",
     "open_engine",
-    "workload",
+    "statements",
 ]
