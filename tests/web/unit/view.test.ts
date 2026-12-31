@@ -104,7 +104,7 @@ test("finer levels are read once their tiles are few enough to fill the screen",
   const levels = [6, 8, 10];
   assert.equal(levelFor(sky, 2, levels), 8);
   assert.equal(levelFor(close, 2, levels), 10);
-  for (let scale = sky.scale; scale < 48_000; scale *= 1.05) {
+  for (let scale = sky.scale; scale < 400_000; scale *= 1.05) {
     const view = { ...close, scale };
     const level = levelFor(view, 2, levels);
     assert.ok(tilesInView(view, level).length <= 240, `level ${level} at scale ${scale}`);

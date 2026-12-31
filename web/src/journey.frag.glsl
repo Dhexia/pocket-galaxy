@@ -2,6 +2,7 @@ uniform sampler2DArray densities, colors;
 uniform float limit;
 uniform float eye;         // 1 to put out the pixels: the eye sees only the brightest stars.
 uniform vec3 tones[2];     // See toneOf in journey.ts. For the layer before the limit, then after.
+uniform float left;        // Share of the light of the pixels that stays behind the sources drawn one by one.
 out vec4 result;
 
 const float FACE = 1.0233267;   // Width of a face of HEALPix: the square root of its area, pi / 3.
@@ -52,5 +53,5 @@ void main() {
     color += behind * sum.rgb;
     behind *= 1.0 - sum.a;
   }
-  result = vec4(mix(color + behind * EMPTY, EMPTY, eye), 1.0);
+  result = vec4(mix(left * (color + behind * EMPTY), EMPTY, eye), 1.0);
 }

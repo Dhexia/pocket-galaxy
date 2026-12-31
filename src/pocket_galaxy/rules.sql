@@ -13,6 +13,10 @@ CREATE TEMP MACRO is_known(parallax_over_error, unreliable_astrometry, bias) AS 
 -- In parsecs. The floor of 0.001 mas avoids a division by zero, or by a parallax that is only noise.
 CREATE TEMP MACRO distance(parallax, bias) AS 1000 / greatest(0.001, parallax - bias);
 
+-- A twelfth of a layer, so 3% wide. Step s ends at 100 * 2^(s/24) parsecs. The small number keeps a
+-- distance on the edge of a layer in that layer: log2 can miss it by its last digit.
+CREATE TEMP MACRO distance_step(distance) AS ceil(24 * log2(distance / 100) - 0.000001);
+
 -- What the magnitude would be at 10 parsecs, if no dust dimmed the source.
 CREATE TEMP MACRO absolute_magnitude(magnitude, distance) AS magnitude + 5 - 5 * log10(distance);
 

@@ -3,25 +3,38 @@
 import json
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
-from math import log10
+from math import inf, log10
 from pathlib import Path
 from statistics import median
 from typing import Any, NamedTuple
 
 import duckdb
 
+from pocket_galaxy.cone import FINEST, cover
 from pocket_galaxy.database import connect
 from pocket_galaxy.fetch import Pixel
 from pocket_galaxy.position import Position, centre, separation
 
-# In degrees. The lists give the sky of 2000: 61 Cygni has moved by 92 arcseconds since then.
+SQL = Path(__file__).parent
+# In degrees. The lists give the sky of 2000: of the stars that the eye sees, 61 Cygni has moved the
+# most since then, by 92 arcseconds.
 REACH = 100 / 3600
+# The names go further: Barnard's Star, the fastest of all, is 272 arcseconds from its place in the
+# list, which is that of 1991.
+REACH_OF_NAMES = 275 / 3600
 # Two tables of Gaia give the same place to the same star.
-SAME = 2 / 3600
-# A double star can be two sources, each half as bright. In magnitudes.
-HALF = 2.5 * log10(2)
+SAME = 1 / 3600
+# In magnitudes. Half of the light is 0.75 fainter than the whole, and G is not quite V.
+HALF = 0.9
 # In this list, the name of the Arrow is far from its lines.
 MOVED_NAMES = {"Sge": Position(297.5, 20.4)}
+# Not stars, or not only. Magnitude G and position: Gaia DR4.
+OTHERS = [
+    ("3C 273", "Quasar", 12.87, Position(187.27792, 2.05239)),
+    ("Gaia BH1", "Black hole", 13.79, Position(262.1712, -0.5811)),
+    ("Gaia BH2", "Black hole", 12.30, Position(207.56971, -59.23901)),
+    ("Gaia BH3", "Black hole", 11.25, Position(294.82785, 14.93092)),
+]
 
 
 class Lists(NamedTuple):
@@ -42,10 +55,6 @@ class Catalogue:
     def __init__(self, stars: Iterable[Star]) -> None:
         self._stars = sorted(stars, key=lambda star: star.place.dec)
 
-    @property
-    def faintest(self) -> float:
-        return max(star.magnitude for star in self._stars)
-
     def near(self, place: Position, reach: float) -> list[Star]:
         """The stars within a reach, from the closest."""
         low = bisect_left(self._stars, place.dec - reach, key=lambda star: star.place.dec)
@@ -58,9 +67,20 @@ class Catalogue:
 
         Red giants are up to 4 magnitudes brighter in G. A much fainter source is a companion.
         """
-        close = self.near(place, REACH)
+
+        def unlike(star: Star) -> float:
+            # Ten arcseconds count as much as one magnitude.
+            return 360 * separation(star.place, place) + abs(star.magnitude - magnitude)
+
+        close = self.near(place, REACH_OF_NAMES)
         likely = [star for star in close if magnitude - 4 < star.magnitude < magnitude + 1]
-        return min(likely, key=lambda star: abs(star.magnitude - magnitude), default=None)
+        return min(likely, key=unlike, default=None)
+
+    def light(self, place: Position, magnitude: float) -> float:
+        """The magnitude of all that could be a star of magnitude V, whole or in parts."""
+        parts = [star for star in self.near(place, REACH) if star.magnitude > magnitude - 4]
+        light = sum(10 ** (-0.4 * star.magnitude) for star in parts)
+        return -2.5 * log10(light) if parts else inf
 
 
 def read_text(db: duckdb.DuckDBPyConnection, file: str) -> str:
@@ -79,17 +99,47 @@ def position_of(coordinates: list[float]) -> Position:
 
 
 def find_missing(known: list[Star], main: Catalogue, brightest: Catalogue) -> Iterator[Star]:
-    """The stars that the main table of Gaia lacks, where its table of the brightest puts them.
-
-    A star is left out when its two halves could be fainter than all the sources of `main`.
-    """
-    faintest = main.faintest - HALF
+    """The stars that the main table of Gaia lacks, where its table of the brightest puts them."""
     for star in known:
         own = brightest.near(star.place, REACH)
-        if own and not main.near(own[0].place, SAME):
-            yield star._replace(place=own[0].place)
-        elif not own and star.magnitude < faintest and not main.same(star.place, star.magnitude):
-            yield star
+        place = own[0].place if own else star.place
+        # At this very place, even a much fainter source is the star: its brightness changes.
+        if main.near(place, SAME):
+            continue
+        if own or main.light(place, star.magnitude) > star.magnitude + HALF:
+            yield star._replace(place=place)
+
+
+def read_bright(db: duckdb.DuckDBPyConnection, site: Path) -> list[Star]:
+    rows = db.sql(
+        "SELECT _healpix_29, magnitude, color, distance FROM read_parquet($file)",
+        params={"file": str(site / "bright.parquet")},
+    ).fetchall()
+    return [Star(centre(Pixel(29, pixel)), *look) for pixel, *look in rows]
+
+
+def read_fainter(
+    db: duckdb.DuckDBPyConnection, site: Path, places: Iterable[Position], than: float
+) -> list[Star]:
+    """The other sources that the map draws one by one, in the pixels around these places."""
+    manifest = json.loads((site / "manifest.json").read_text())
+    level, tile_level = manifest["points"]["level"], manifest["points"]["tile_level"]
+    ranges = {pixels for place in places for pixels in cover(place, REACH_OF_NAMES)}
+    tiles = {first >> 2 * (FINEST - tile_level) for first, _ in ranges}
+    files = [file for tile in tiles if (file := site / f"points/{tile}.parquet").exists()]
+    if not files:
+        return []
+    rows = db.execute(
+        (SQL / "fainter.sql").read_text(),
+        {
+            "files": [str(file) for file in files],
+            "firsts": [first >> 2 * (FINEST - level) for first, _ in ranges],
+            "lasts": [last >> 2 * (FINEST - level) for _, last in ranges],
+            "color_step": manifest["color_step"],
+            "than": than,
+        },
+    ).fetchall()
+    return [Star(centre(Pixel(level, pixel)), *look) for pixel, *look in rows]
 
 
 def read_names(text: str) -> Iterator[tuple[str, str, float, Position]]:
@@ -135,16 +185,10 @@ def rounded(place: Position, decimals: int) -> list[float]:
     return [round(angle, decimals) for angle in place]
 
 
-def write_landmarks(lists: Lists, bright: str, target: Path) -> None:
-    """Write the names of the sources of `bright`, and all that the map draws around them."""
+def write_landmarks(lists: Lists, site: Path, target: Path) -> None:
+    """Write the names of the sources of a site, and all that the map draws around them."""
     with connect() as db:
-        main = Catalogue(
-            Star(centre(Pixel(29, pixel)), *look)
-            for pixel, *look in db.sql(
-                "SELECT _healpix_29, magnitude, color, distance FROM read_parquet($file)",
-                params={"file": bright},
-            ).fetchall()
-        )
+        bright = read_bright(db, site)
         brightest = Catalogue(
             Star(Position(*place), 0, None)
             for place in db.sql(
@@ -159,12 +203,17 @@ def write_landmarks(lists: Lists, bright: str, target: Path) -> None:
             )
             for star in read_features(db, f"{lists.celestial}stars.6.json")
         ]
-        names = list(read_names(read_text(db, lists.names)))
+        names = [*read_names(read_text(db, lists.names)), *OTHERS]
         constellations = read_constellations(
             read_features(db, f"{lists.celestial}constellations.json"),
             read_features(db, f"{lists.celestial}constellations.lines.json"),
         )
+        places = [place for _, _, _, place in names]
+        places += [star.place for star in find_missing(known, Catalogue(bright), brightest)]
+        faintest = max(star.magnitude for star in bright)
+        sources = bright + read_fainter(db, site, places, faintest)
 
+    main = Catalogue(sources)
     # That list has B - V, and the map takes BP - RP: one is close to a multiple of the other.
     ratio = median(
         source.color / star.color
@@ -178,14 +227,12 @@ def write_landmarks(lists: Lists, bright: str, target: Path) -> None:
         star._replace(color=None if star.color is None else star.color * ratio)
         for star in sorted(find_missing(known, main, brightest), key=lambda star: star.magnitude)
     ]
-    lost = Catalogue(missing)
-    named = []
-    for name, designation, magnitude, place in names:
-        choices = [main.same(place, magnitude), lost.same(place, magnitude)]
-        found = [star for star in choices if star]
-        if found:
-            star = min(found, key=lambda star: abs(star.magnitude - magnitude))
-            named.append((name, designation, star))
+    drawn = Catalogue(sources + missing)
+    named = [
+        (name, designation, star)
+        for name, designation, magnitude, place in names
+        if (star := drawn.same(place, magnitude))
+    ]
     named.sort(key=lambda item: item[2].magnitude)
 
     tables: dict[str, list[dict[str, Any]]] = {

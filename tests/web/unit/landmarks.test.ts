@@ -28,7 +28,7 @@ test("the lines of Orion go through the stars that people know", () => {
 });
 
 test("the stars that Gaia lacks are drawn in the last layer, with those without a distance", () => {
-  const { directions, looks } = packSources([...missing, { ...missing[0], distance: 150 }], BOUNDS);
+  const { directions, looks } = packSources("other list", [...missing, { ...missing[0], distance: 150 }], BOUNDS);
 
   assert.equal(looks.length, 3 * (missing.length + 1));
   assert.ok(degrees([directions[0], directions[1], directions[2]], starOf("Sirius")) < 1e-3);

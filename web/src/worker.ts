@@ -3,7 +3,7 @@ import { sampleDensity } from "./exposure.ts";
 import { centreOf } from "./healpix.ts";
 import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
-import { packSources, type Source, type Sources } from "./sources.ts";
+import { packSources, type Sources } from "./sources.ts";
 import { COLOR_STEP, drawable, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
 
 export interface JourneyTile extends Tile {
@@ -42,19 +42,35 @@ async function journeyPixel(url: string, pixel: number): Promise<PixelCounts | n
   };
 }
 
-/** The brightest sources, after the stars that Gaia lacks. */
-async function brightSources(url: string, bounds: readonly number[], missing: readonly Source[]): Promise<Sources> {
+const orNull = (value: number | bigint | null, change = (known: number): number => known): number | null =>
+  value === null ? null : change(Number(value));
+
+async function brightSources(url: string, bounds: readonly number[]): Promise<Sources | null> {
   const columns = await open(url);
-  if (!columns) return packSources(missing, bounds);
+  if (!columns) return null;
   const { _healpix_29: places, magnitude, color, distance } = columns;
-  const orNull = (value: number | bigint | null): number | null => (value === null ? null : Number(value));
-  const bright = Array.from(places, (place, i): Source => ({
+  return packSources("bright", Array.from(places, (place, i) => ({
     at: centreOf(24, Number(BigInt(place!) >> 10n)),
     magnitude: Number(magnitude[i]),
     color: orNull(color[i]),
     distance: orNull(distance[i]),
-  }));
-  return packSources([...missing, ...bright], bounds);
+  })), bounds);
+}
+
+/** The sources of a tile of points, without those of the list of bright sources. */
+async function closeSources(
+  url: string, level: number, faintestBright: number, bounds: readonly number[],
+): Promise<Sources | null> {
+  const columns = await open(url);
+  if (!columns) return null;
+  const { pixel, magnitude, color, distance } = columns;
+  return packSources("tile", Array.from(pixel, (number, i) => ({
+    at: centreOf(level, Number(number)),
+    magnitude: Number(magnitude[i]) / 10,
+    color: orNull(color[i], (steps) => steps * COLOR_STEP),
+    // The middle of a step of distance_step, in rules.sql.
+    distance: orNull(distance[i], (step) => 100 * 2 ** ((step - 0.5) / 24)),
+  })).filter((source) => source.magnitude > faintestBright), bounds);
 }
 
 async function scienceTile(url: string, level: number, bounds: readonly number[]): Promise<ScienceTile | null> {
@@ -69,7 +85,7 @@ async function sciencePixel(
   return columns && pixelShares(columns, level, pixel, bounds);
 }
 
-const work = { journeyTile, journeyPixel, brightSources, scienceTile, sciencePixel };
+const work = { journeyTile, journeyPixel, brightSources, closeSources, scienceTile, sciencePixel };
 export type Work = typeof work;
 
 self.addEventListener("message", async ({ data: { id, name, parameters } }: MessageEvent<Request>) => {

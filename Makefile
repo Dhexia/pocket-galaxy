@@ -5,7 +5,7 @@ REGIONS = 0010
 SOURCE = data/lsdb/
 REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010/sector_001/GaiaSource_0010_001_001.parquet
 # The tiles of the full sky, attached to a release.
-TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.1.0/tiles.tar
+TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.2.0/tiles.tar
 # The part of the browser checks to run, for the machines of the CI.
 SHARD = 1/1
 # Apart from the servers of the measurements, whose volumes hold hours of loading.
@@ -74,7 +74,7 @@ api:
 # The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.
 archive:
 	COPYFILE_DISABLE=1 tar --no-xattrs --numeric-owner -cf data/tiles.tar \
-		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json science
+		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json points science
 	shasum -a 256 data/tiles.tar > web/tiles.sha256
 
 data/tiles.tar:
@@ -114,13 +114,13 @@ survey:
 layers:
 	uv run --locked python -m pocket_galaxy.survey.layers docs/survey/layers.csv
 
-# The names of the stars and the lines of the constellations, on the sources that make build found bright.
+# The names of the stars and the lines of the constellations, on the sources of the site.
 landmarks:
-	uv run --locked python -m pocket_galaxy.landmarks data/site/bright.parquet web/src/landmarks.json
+	uv run --locked python -m pocket_galaxy.landmarks data/site web/src/landmarks.json
 
-# The real extracts that the tests use. The tiles come from make fetch and make build.
+# The files that the tests read. The tiles come from make fetch and make build.
 extracts:
-	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky')]"
+	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky', 'blocks')]"
 	cp data/site/journey/6/0.parquet tests/data/journey-6-0.parquet
 	cp data/site/science/8/1.parquet tests/data/science-8-1.parquet
 	uv run --locked python tests/generate/limits.py 'data/lsdb/dataset/*/*/*.parquet' tests/data/limits.parquet

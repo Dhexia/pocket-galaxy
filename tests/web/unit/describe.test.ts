@@ -10,6 +10,7 @@ import type { FoundShares } from "../../../web/src/science.ts";
 const SKY: Manifest = {
   sources: 1800,
   levels: { journey: [6, 8, 10], science: [6, 8] },
+  points: { tile_level: 5, level: 19, faintest: 16.5 },
   layer_bounds: [],
   layer_sources: [],
   slice_bounds: [11, ...Array.from({ length: SLICES - 2 }, (_, k) => 13 + k / 2)],
@@ -24,7 +25,7 @@ const FOUND: FoundShares = {
 };
 
 test("a star says its name, and whether Gaia measured it", () => {
-  const star: FoundStar = { kind: "star", at: [1, 0, 0], measured: true, magnitude: 2.835, color: -0.03, distance: 134 };
+  const star: FoundStar = { kind: "star", at: [1, 0, 0], origin: "bright", magnitude: 2.835, color: -0.03, distance: 134 };
   const named = { name: "Alcyone", designation: "η Tau", at: star.at, magnitude: 2.835, layer: 1 };
   const say = (found: Partial<FoundStar>) => describeFound({ ...star, ...found }, 0, null, SKY);
 
@@ -33,7 +34,16 @@ test("a star says its name, and whether Gaia measured it", () => {
   assert.deepEqual(say({ named }).facts[0], ["Magnitude G", "2.83"]);
   assert.match(say({ named }).note, /seven sisters/);
 
-  const missing = { measured: false, magnitude: -1.44, distance: null };
+  assert.deepEqual([say({ origin: "tile" }).name, say({ origin: "tile" }).value], ["Source", "G = 2.8"]);
+  assert.deepEqual(say({ origin: "tile" }).facts[0], ["Distance", "About 130 pc, 440 light-years"]);
+
+  assert.deepEqual(say({ origin: "tile", distance: 1.31 }).facts[0], ["Distance", "About 1.3 pc, 4.3 light-years"]);
+
+  const quasar = say({ origin: "tile", distance: null, named: { ...named, name: "3C 273", designation: "Quasar" } });
+  assert.deepEqual([quasar.name, quasar.value], ["Quasar", "3C 273"]);
+  assert.match(quasar.note, /centre of a galaxy/);
+
+  const missing = { origin: "other list", magnitude: -1.44, distance: null } as const;
   assert.equal(say(missing).value, "V = −1.44");
   assert.deepEqual(say({ ...missing, named: { ...named, name: "Sirius" } }).facts, [["Magnitude V", "−1.44"], ["Main table of Gaia DR4", "Not in it"]]);
   assert.match(say(missing).note, /another list/);

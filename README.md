@@ -1,17 +1,28 @@
 # Pocket Galaxy
 
 An out-of-core batch pipeline that pre-aggregates [Gaia DR4](https://www.cosmos.esa.int/web/gaia/dr4), two billion rows
-and 581 GB of Parquet, into 188 MB of static tiles. The map is served without a database or an API. The project shows
+and 581 GB of Parquet, into 172 MB of static tiles. The map is served without a database or an API. The project shows
 which queries a pre-aggregate can serve, and will measure what the others cost in three engines.
 
 **[Open the map](https://dhexia.github.io/pocket-galaxy/)**
 
-![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 748 MB of partial aggregates, 188 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
+![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 665 MB of partial aggregates, 172 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
 
 | Journey | Known distances |
 |---|---|
 | ![The two billion sources on a black sky: the Milky Way with its dust, and the Magellanic Clouds](docs/journey.jpg) | ![The same sky, where each pixel has the colour of its limit magnitude, from yellow in the Galactic bulge to violet](docs/science.jpg) |
 | Move away from the Sun: the sources appear layer by layer. Here, all of them. | How faint a source can be before its distance is lost. |
+
+## The question, and the fun part
+
+Which questions about two billion rows can static files answer, and what do the others cost? The 172 MB of aggregates
+answer the first half. Their size follows the grid of the sky, not the number of sources. The benchmark will answer the
+second half.
+
+The map also goes further than the question, for the pleasure of seeing real stars. It runs without a server, within the
+1 GB that GitHub Pages allows, and this limit decides how many sources it shows one by one: those brighter than
+G = 16.5. They are 111 million rows, in 509 MB. Unlike the aggregates, this layer grows with the number of sources. With
+a server, it would be a query, not a copy.
 
 ## Pipeline design
 
@@ -21,7 +32,7 @@ which queries a pre-aggregate can serve, and will measure what the others cost i
 | **Partitioning and sort order** | The source is partitioned by range and sorted on the [HEALPix](https://healpix.sourceforge.io) key. Each partition is aggregated alone, without a shuffle or an external sort. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Grain** | One row per pixel, one counter per distance layer or magnitude slice. The grid bounds the size, not the number of sources. | [`design.pdf`](docs/design.pdf) |
 | **Mergeable aggregates** | Partial states are counts and integer sums, and a mean keeps both. Every zoom level is a merge, not a new scan. | [`test_tiles.py`](tests/python/test_tiles.py) |
-| **Bounded memory** | Two billion rows go through a container limited to 1 GB, without swap. Peak resident memory: 484 MB. | `make build-1gb` |
+| **Bounded memory** | Two billion rows go through a container limited to 1 GB, without swap. Peak resident memory: 659 MB. | `make build-1gb` |
 | **Idempotent restarts** | One checkpoint per partition, published by an atomic rename. An interrupted build resumes and writes the same bytes. | [`test_tiles.py`](tests/python/test_tiles.py) |
 | **Data quality** | Row count against the Parquet footer, sort order, key range, NaN. The first violation fails the build. | [`test_fetch.py`](tests/python/test_fetch.py) |
 | **Reconciliation** | Every zoom level adds up to the same total, and 786,432 pixels match the counts that [LSDB](https://lsdb.io) publishes. | `make verify` |
@@ -39,7 +50,7 @@ make fetch build serve
 ```
 
 This maps one region around the Pleiades, from a download of 49 MB. For the full sky, `make site` downloads the
-ready-made tiles (188 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
+ready-made files (694 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
 
 ## Next: the queries that a pre-aggregate cannot serve
 

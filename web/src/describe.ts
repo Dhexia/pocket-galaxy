@@ -21,8 +21,8 @@ export interface Finding {
   readonly note: string;
 }
 
-/** The Pleiades of the myth, on the stars of the cluster. */
-const MYTHS: Readonly<Record<string, string>> = {
+/** The Pleiades of the myth, on the stars of the cluster, then the sources that are not only stars. */
+const STORIES: Readonly<Record<string, string>> = {
   Alcyone: "One of the seven sisters, and the brightest star of the cluster. In the myth, Poseidon loved her.",
   Asterope: "One of the seven sisters, also called Sterope. The faintest of them here.",
   Atlas: "The father of the seven sisters: the Titan Atlas.",
@@ -32,6 +32,11 @@ const MYTHS: Readonly<Record<string, string>> = {
   Merope: "One of the seven sisters. She married a mortal, Sisyphus, and hides her light in shame.",
   Pleione: "The mother of the seven sisters.",
   Taygeta: "One of the seven sisters, and the mother of Lacedaemon.",
+  // Masses: arXiv 2209.06833, 2302.07880 and 2404.10486.
+  "3C 273": "Not a star: the centre of a galaxy, whose light left about two billion years ago. It is too far for a parallax.",
+  "Gaia BH1": "A black hole of about 9.6 Suns. Only the star that turns around it can be seen.",
+  "Gaia BH2": "A black hole of about 8.9 Suns. Only the red giant that turns around it can be seen.",
+  "Gaia BH3": "A black hole of about 33 Suns. Gaia found it from the wobble of its star, the only one that can be seen.",
 };
 
 const LIGHT_YEARS = 3.2616;
@@ -40,10 +45,10 @@ const ARCMINUTES = 3517.9;
 const LIMIT_NOISE = 0.3;
 
 export const count = (value: number): string => Math.round(value).toLocaleString("en-GB");
-const about = (value: number): string => count(Number(value.toPrecision(3)));
+const about = (value: number, digits = 3): string => Number(value.toPrecision(digits)).toLocaleString("en-GB");
 const percent = (share: number): string => `${(100 * share).toPrecision(share < 0.1 ? 2 : 3)}%`;
 /** With the sign that is as wide as a plus. */
-export const signed = (value: number): string => value.toFixed(2).replace("-", "−");
+export const signed = (value: number, decimals = 2): string => value.toFixed(decimals).replace("-", "−");
 const sum = (values: readonly number[], last: number): number =>
   values.slice(0, last + 1).reduce((total, value) => total + value, 0);
 
@@ -92,25 +97,29 @@ const describeColor = (color: number | null): string => (color === null ? "None"
 const describePixel = (level: number): string =>
   `Pixel ${(ARCMINUTES / 2 ** level).toFixed(level === 10 ? 1 : 0)}′ wide`;
 
-function describeStar({ measured, magnitude, color, distance, named }: FoundStar): Finding {
+function describeStar({ origin, magnitude, color, distance, named }: FoundStar): Finding {
   // Gaia has its own band. The other lists give the one of the eye.
-  const band = measured ? "G" : "V";
-  const [name, value] = named ? [named.designation, named.name] : ["Bright source", `${band} = ${signed(magnitude)}`];
-  const brightness = named ? [[`Magnitude ${band}`, signed(magnitude)] as const] : [];
-  if (!measured) {
+  const band = origin === "other list" ? "V" : "G";
+  // A tile keeps its values in steps.
+  const [start, digits, decimals] = origin === "tile" ? ["About ", 2, 1] : ["", 3, 2];
+  const brightness = signed(magnitude, decimals);
+  const kind = origin === "tile" ? "Source" : "Bright source";
+  const [name, value] = named ? [named.designation, named.name] : [kind, `${band} = ${brightness}`];
+  const first = named ? [[`Magnitude ${band}`, brightness] as const] : [];
+  if (origin === "other list") {
     return {
-      name, value, facts: [...brightness, ["Main table of Gaia DR4", "Not in it"]],
+      name, value, facts: [...first, ["Main table of Gaia DR4", "Not in it"]],
       note: "The map draws this star from another list, and does not count it.",
     };
   }
   return {
     name, value,
     facts: [
-      ...brightness,
-      ["Distance", distance === null ? "Not reliable" : `${about(distance)} pc, ${about(distance * LIGHT_YEARS)} light-years`],
+      ...first,
+      ["Distance", distance === null ? "Not reliable" : `${start}${about(distance, digits)} pc, ${about(distance * LIGHT_YEARS, digits)} light-years`],
       ["Colour BP − RP", describeColor(color)],
     ],
-    note: (named && MYTHS[named.name]) ?? "",
+    note: (named && STORIES[named.name]) ?? "",
   };
 }
 
