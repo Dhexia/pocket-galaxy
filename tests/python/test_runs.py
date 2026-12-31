@@ -2,8 +2,9 @@
 
 import csv
 import gzip
+import sys
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, run
 
 import duckdb
 import pytest
@@ -206,3 +207,23 @@ def test_finds_the_question_that_got_two_answers(tmp_path: Path) -> None:
     append(tmp_path, other, "", Result([{"rows": 3}, {"rows": 3, "digest": 13}]))
 
     assert disagreements(tmp_path) == [("rows_5", "q5", "")]
+
+
+# DuckDB takes python -c for a person, like the python -m of the client.
+LONG_QUERY = """
+import sys
+from pathlib import Path
+from bench.engines.duckdb import DuckDB
+from bench.tables import Table
+
+engine = DuckDB(Path(sys.argv[1]), Table(5), 10**9)
+engine.answer("SELECT sleep_ms(500) FROM range(5)")
+"""
+
+
+def test_a_long_query_prints_nothing_among_the_measures(tmp_path: Path) -> None:
+    command = [sys.executable, "-c", LONG_QUERY, str(tmp_path / "sources.duckdb")]
+
+    done = run(command, capture_output=True, text=True, check=True)
+
+    assert done.stdout == ""
