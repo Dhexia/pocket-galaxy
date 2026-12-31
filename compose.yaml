@@ -1,0 +1,39 @@
+# The local API: make api. The engines of the measurements have their own file, in bench.
+name: pocket-galaxy
+
+services:
+  api:
+    image: pocket-galaxy-api
+    build:
+      context: .
+      target: runner
+
+    ports:
+      - 127.0.0.1:8000:8000
+    volumes:
+      - type: bind
+        source: ./data/bench/rows
+        target: /rows
+        read_only: true
+        bind:
+          # Without the rows, it stops here: Docker would give the API an empty folder.
+          create_host_path: false
+
+    # It only reads, so it needs no right.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    cpus: 4
+    mem_limit: 1500000000
+    # The same value for memory and swap: no swap.
+    memswap_limit: 1500000000
+
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
