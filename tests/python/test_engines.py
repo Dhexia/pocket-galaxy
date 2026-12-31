@@ -4,11 +4,13 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from clickhouse_connect.driver.httpclient import HttpClient
 from rows import write_catalogue
 
 from bench.answers import digest, rows
 from bench.compare import answers, compare
 from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open_engine, statements
+from bench.engines.clickhouse import ClickHouse
 from bench.engines.postgres import Postgres
 from bench.load import load
 from bench.spread import blocks_to_read
@@ -149,3 +151,14 @@ def test_counts_the_blocks_that_may_hold_a_source(
 
     # In this catalogue, source_id follows the order of the rows: one block is enough.
     assert blocks == [1] * (len(blocks) - 1) + [0]
+
+
+def test_the_client_of_clickhouse_waits_for_a_long_merge(engines: dict[str, Engine]) -> None:
+    held = engines["clickhouse"]
+    assert isinstance(held, ClickHouse)
+    assert isinstance(held.client, HttpClient)
+
+    # The server says nothing until the rows of the full sky are in one part.
+    seconds = held.client.timeout.read_timeout
+    assert seconds is not None
+    assert seconds > 3600
