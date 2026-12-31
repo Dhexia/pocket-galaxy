@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks esa-files extracts api
+.PHONY: check check-python check-web check-browser check-engines compare-engines bench-rows fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks esa-files extracts api
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -29,16 +29,22 @@ check-browser: node_modules/.package-lock.json
 	npm run chromium
 	SITE=$(CURDIR)/data/test-site npm run test:browser -- --shard=$(SHARD)
 
+# The rows of the measurements and their samples. The full sky: make bench-rows REGIONS="0 1 2 3 4 5 6 7 8 9 A B"
+bench-rows:
+	uv run --locked python -m bench.tables data/bench $(REGIONS)
+
 # The three engines must give the same answers: on a small catalogue, then on the real sources around the
 # three positions of Q1 (230 MB to download). Needs Docker.
-check-engines: COMMAND = pytest -m engines
-compare-engines: COMMAND = python -m bench.compare data/bench/rows 0010 31301 7003002
+check-engines: COMMAND = uv run --locked pytest -m engines
+compare-engines: COMMAND = uv run --locked python -m bench.load data/bench && uv run --locked python -m bench.compare data/bench
+compare-engines: REGIONS = 0010 31301 7003002
+compare-engines: bench-rows
 check-engines compare-engines: export MEMORY = 2000000000
 check-engines compare-engines: export CLICKHOUSE_PORT = 18123
 check-engines compare-engines: export POSTGRES_PORT = 15432
 check-engines compare-engines:
 	$(ENGINES) up --wait
-	uv run --locked $(COMMAND); status=$$?; $(ENGINES) down --volumes; exit $$status
+	$(COMMAND); status=$$?; $(ENGINES) down --volumes; exit $$status
 
 node_modules/.package-lock.json: package-lock.json
 	npm ci
@@ -65,8 +71,7 @@ serve: node_modules/.package-lock.json
 	npm run dev
 
 # The API on the sources of one region, at http://127.0.0.1:8000/docs. The first run downloads the rows. Needs Docker.
-api:
-	uv run --locked python -m bench.rows data/bench/rows $(REGIONS)
+api: bench-rows
 	docker compose up --build
 
 # The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.

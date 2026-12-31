@@ -32,7 +32,7 @@ def rows(places: list[tuple[int, Position]], tmp_path_factory: pytest.TempPathFa
     """
     folder = tmp_path_factory.mktemp("rows")
     with duckdb.connect() as db:
-        db.execute(Path("bench/duckdb/table.sql").read_text())
+        db.execute(Path("bench/engines/duckdb/table.sql").read_text())
         db.executemany(
             """
             INSERT INTO sources

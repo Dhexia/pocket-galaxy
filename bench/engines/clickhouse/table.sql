@@ -1,4 +1,4 @@
-CREATE OR REPLACE TABLE sources (
+CREATE OR REPLACE TABLE draft (
     source_id Int64,
     ra Float64,
     dec Float64,
@@ -16,4 +16,4 @@ CREATE OR REPLACE TABLE sources (
     INDEX source_ids source_id TYPE minmax
 )
 ENGINE = MergeTree
-ORDER BY healpix29;
+ORDER BY {key};

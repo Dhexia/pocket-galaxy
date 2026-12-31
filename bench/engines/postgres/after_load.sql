@@ -16,3 +16,5 @@ CREATE STATISTICS sources_bins (ndistinct) ON
         (phot_g_mean_mag::float8 + 5 - 5 * log10(1000 / greatest(0.001, parallax::float8))) / 0.05
     )::integer)
 FROM sources;
+
+ANALYZE sources;
