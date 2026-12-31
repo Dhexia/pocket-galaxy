@@ -1,6 +1,6 @@
 // Sources drawn one by one, and what the panel says of each.
 import type { Vector } from "./healpix.ts";
-import { colorByte, COLOR_STEP, LAYERS } from "./tiles.ts";
+import { colorLevel, COLOR_STEP, LAYERS } from "./tiles.ts";
 
 export interface Source {
   readonly at: Vector;
@@ -17,7 +17,7 @@ export type Origin = "other list" | "bright" | "tile";
 /** The same sources, ready for the graphics card. */
 export interface Sources {
   readonly origin: Origin;
-  /** Three values each: unit vector, then magnitude, colour byte and distance layer. */
+  /** Three values each: unit vector, then magnitude, colour level and distance layer. */
   readonly directions: Float32Array<ArrayBuffer>;
   readonly looks: Float32Array<ArrayBuffer>;
   readonly colors: readonly (number | null)[];
@@ -32,7 +32,7 @@ export function packSources(origin: Origin, sources: readonly Source[], bounds: 
   const looks = new Float32Array(3 * sources.length);
   sources.forEach(({ at, magnitude, color, distance }, i) => {
     directions.set(at, 3 * i);
-    looks.set([magnitude, color === null ? 0 : colorByte(color / COLOR_STEP), layerOf(distance, bounds)], 3 * i);
+    looks.set([magnitude, color === null ? 0 : colorLevel(color / COLOR_STEP), layerOf(distance, bounds)], 3 * i);
   });
   return { origin, directions, looks, colors: sources.map(({ color }) => color), distances: sources.map(({ distance }) => distance) };
 }

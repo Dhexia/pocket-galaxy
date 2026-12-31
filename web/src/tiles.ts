@@ -37,8 +37,8 @@ export async function readColumns(file: ArrayBuffer): Promise<Columns> {
 }
 
 /** Any BP - RP of the catalogue fits in a byte. Zero is kept for a missing one. */
-export const colorByte = (steps: number): number =>
-  Math.max(1, Math.min(255, 21 + Math.round(steps)));
+export const colorLevel = (steps: number): number => Math.max(1, Math.min(255, 21 + steps));
+export const colorByte = (steps: number): number => Math.round(colorLevel(steps));
 
 const layerNames = Array.from({ length: LAYERS }, (_, layer) => String(layer).padStart(2, "0"));
 
