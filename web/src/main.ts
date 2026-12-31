@@ -158,7 +158,7 @@ async function start(): Promise<void> {
   element("farther").addEventListener("click", () => map.zoom(1 / 1.8));
 
   let clicks = 0;
-  listen(canvas, map, async (x, y) => {
+  listen(canvas, () => map, async (x, y) => {
     const [click, { picture }] = [++clicks, state];
     const found = await map[picture].find(map.view, x, y);
     // The visitor may have moved on while the counts were read.

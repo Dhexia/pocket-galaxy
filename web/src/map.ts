@@ -1,9 +1,10 @@
+import type { Movable, Place } from "./gestures.ts";
 import type { Vector } from "./healpix.ts";
 import { Journey } from "./journey.ts";
 import { still } from "./motion.ts";
 import { Reader } from "./reader.ts";
 import { Science } from "./science.ts";
-import { lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } from "./view.ts";
+import { directionAt, hold, lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } from "./view.ts";
 
 export interface Manifest {
   readonly sources: number;
@@ -43,10 +44,12 @@ interface Flight {
 
 // Milliseconds for a unit of length of the way, then the shortest and the longest flight.
 const [PACE, SHORTEST, LONGEST] = [430, 700, 2800];
+// The same for the other two moves: a turn of the zoom, and a step of the arrows.
+const [ZOOM, STEP] = [300, 200];
 const MAX_RATIO = 2;
 
 /** The map of the sky: where it looks, and the moves from one view to the next. */
-export class SkyMap {
+export class SkyMap implements Movable {
   readonly journey: Journey;
   readonly #canvas: HTMLCanvasElement;
   readonly #manifest: Manifest;
@@ -60,6 +63,8 @@ export class SkyMap {
   readonly #waiting: (() => void)[] = [];
   #view: View;
   #flight: Flight | null = null;
+  /** What a drag keeps under the pointer. */
+  #held: Vector | null = null;
   #drawnAt = 0;
   #scheduled = false;
   #resting = true;
@@ -132,7 +137,29 @@ export class SkyMap {
   }
 
   zoom(factor: number): void {
-    this.fly(zoomed(this.#flight?.to ?? this.#view, factor), 300);
+    this.fly(zoomed(this.#flight?.to ?? this.#view, factor), ZOOM);
+  }
+
+  grab(at: Place): void {
+    this.show(this.#view);
+    this.#held = directionAt(this.#view, ...at);
+  }
+
+  drag(to: Place, factor: number): void {
+    const view = zoomed(this.#view, factor);
+    this.show(this.#held ? hold(view, this.#held, ...to) : view);
+  }
+
+  zoomAt(at: Place, factor: number): void {
+    const view = zoomed(this.#view, factor);
+    const under = directionAt(this.#view, ...at);
+    this.show(under ? hold(view, under, ...at) : view);
+  }
+
+  step([x, y]: Place): void {
+    const [left, top] = [this.#view.width / 2, this.#view.height / 2];
+    const centre = directionAt(this.#view, left, top);
+    if (centre) this.fly(hold(this.#view, centre, left + x, top + y), STEP);
   }
 
   #home(): View {
