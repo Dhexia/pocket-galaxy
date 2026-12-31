@@ -61,6 +61,7 @@ bench: bench-rows
 	docker compose up --wait clickhouse postgres
 	uv run --locked python -m bench.load data/bench
 	uv run --locked python -m bench.compare data/bench
+	uv run --locked python -m bench.spread data/bench bench/results
 	sudo --preserve-env .venv/bin/python -m bench.run data/bench bench/results
 
 node_modules/.package-lock.json: package-lock.json

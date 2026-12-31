@@ -16,7 +16,7 @@ CORES = 8
 # Seconds before a query is stopped, and seconds of work for several clients.
 LIMIT = 600
 MINUTE = 60
-ENGINE_ERRORS = ("duckdb.", "clickhouse_connect.", "psycopg.")
+ENGINE_ERRORS = ("_duckdb.", "clickhouse_connect.", "psycopg.")
 
 
 def output(*command: str, env: dict[str, str]) -> str:
@@ -38,8 +38,10 @@ def start_server(name: str, env: dict[str, str]) -> str:
     return output("docker", "inspect", "--format", "{{.State.Pid}}", container, env=env)
 
 
-def question(case: Case, source_id: int) -> list[str]:
-    asked = [case.engine, case.table.name, case.query, str(source_id), "--limit", str(LIMIT)]
+def question(case: Case, parameter: str) -> list[str]:
+    asked = [case.engine, case.table.name, case.query, "--limit", str(LIMIT)]
+    asked += ["--parameter", parameter] if parameter else []
+    asked += ["--plan", case.plan] if case.plan else []
     if case.series == "clients":
         return [*asked, "--clients", str(case.clients), "--seconds", str(MINUTE)]
     return [*asked, "--times", str(len(case.runs))]
@@ -62,9 +64,9 @@ def on_the_other_cores() -> list[str]:
     return ["taskset", "--cpu-list", ",".join(map(str, others))] if others else []
 
 
-def start(case: Case, source_id: int, folder: Path, env: dict[str, str]) -> list[str]:
+def start(case: Case, parameter: str, folder: Path, env: dict[str, str]) -> list[str]:
     """Start the server, if the engine has one. Give the command of the client."""
-    asked = question(case, source_id)
+    asked = question(case, parameter)
     client = [sys.executable, "-m", "bench.runs.client", str(folder), *asked]
     if case.series == "systemd":
         return [*same_limits_without_docker(env), *client]
@@ -88,18 +90,24 @@ def failure(done: CompletedProcess[str]) -> str:
 
 
 def stop_engines(env: dict[str, str]) -> None:
-    compose("rm", "--stop", "--force", env=env)
+    # rm would leave the containers of compose run: one of them holds the lock of the DuckDB file.
+    compose("down", "--remove-orphans", env=env)
 
 
-def execute(case: Case, source_id: int, folder: Path) -> Result:
-    env = os.environ | {
-        "MEMORY": str(case.memory * 10**9),
+def environment(memory: int, folder: Path) -> dict[str, str]:
+    """What compose.yaml needs to know: the limits, and where the file of DuckDB is."""
+    return os.environ | {
+        "MEMORY": str(memory * 10**9),
         "CPUS": ",".join(map(str, physical_cores()[:CORES])),
         "DATA": str(folder.resolve()),
     }
+
+
+def execute(case: Case, parameter: str, folder: Path) -> Result:
+    env = environment(case.memory, folder)
     stop_engines(env)
     empty_disk_cache()
-    client = start(case, source_id, folder, env)
+    client = start(case, parameter, folder, env)
     done = run(client, env=env, stdin=DEVNULL, capture_output=True, text=True)
     reason = failure(done) if done.returncode else ""
     printed = [json.loads(line) for line in done.stdout.splitlines()]

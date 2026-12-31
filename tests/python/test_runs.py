@@ -2,10 +2,9 @@
 
 import csv
 import gzip
-from collections import Counter
-from itertools import pairwise
+import sys
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, run
 
 import duckdb
 import pytest
@@ -20,7 +19,6 @@ from bench.runs import (
     counters,
     disagreements,
     failure,
-    protocol,
     remaining,
 )
 from bench.runs.client import Question, one_client, several_clients
@@ -28,29 +26,6 @@ from bench.tables import Table
 
 SMALL = Table(5)
 PAIR = Case("main", "duckdb", SMALL, 8, "q5", 1)
-
-
-def test_the_plan_is_that_of_the_protocol() -> None:
-    cases = protocol()
-
-    assert Counter(case.series for case in cases) == {
-        "main": 675,
-        "shuffled": 10,
-        "docker": 5,
-        "systemd": 5,
-        "clients": 90,
-    }
-    assert len(set(cases)) == len(cases)
-    assert sum(len(case.runs) for case in cases) == 2 * 675 + 10 + 10 + 90
-
-
-def test_the_order_is_random_and_always_the_same() -> None:
-    cases = protocol()
-
-    assert cases == protocol()
-    # In a sorted plan, two neighbours nearly always share their engine.
-    changes = sum(before.engine != after.engine for before, after in pairwise(cases))
-    assert changes > len(cases) / 2
 
 
 IMAGES = "254:0 rbytes=9000 wbytes=0 rios=90 wios=0 dbytes=0 dios=0\n"
@@ -114,7 +89,7 @@ def test_one_client_measures_a_cold_run_then_a_warm_one(
 ) -> None:
     monkeypatch.setenv("MEMORY", "1000000000")
 
-    question = Question("duckdb", SMALL, "q5", 0, folder)
+    question = Question("duckdb", SMALL, "q5", folder)
 
     cold, warm = one_client(question, cgroup, times=2, limit=60)
 
@@ -136,7 +111,7 @@ def test_several_clients_count_the_queries_that_end_in_time(
     monkeypatch.setenv("MEMORY", "1000000000")
 
     monkeypatch.setattr(client, "DELAY", 1)
-    question = Question("duckdb", SMALL, "q5", 0, folder)
+    question = Question("duckdb", SMALL, "q5", folder)
 
     found, durations = several_clients(question, cgroup, clients=4, seconds=1, limit=60)
 
@@ -158,8 +133,8 @@ def test_several_clients_count_the_queries_that_end_in_time(
         (137, "", "killed, out of memory"),
         (
             1,
-            "duckdb.OutOfMemoryException: Out of Memory Error: x",
-            "duckdb.OutOfMemoryException: Out of Memory Error: x",
+            "_duckdb.OutOfMemoryException: Out of Memory Error: x\n\nPossible solutions:",
+            "_duckdb.OutOfMemoryException: Out of Memory Error: x",
         ),
         (
             1,
@@ -182,8 +157,8 @@ def test_a_fault_of_the_program_is_not_a_result() -> None:
 def test_a_failed_run_stays_and_is_not_repeated(tmp_path: Path) -> None:
     other = Case("main", "duckdb", SMALL, 8, "q5", 2)
 
-    append(tmp_path, PAIR, 7, Result([{"seconds": 1.5}], "stopped after 600 seconds"))
-    append(tmp_path, other, 7, Result([{"seconds": 1.5}, {"seconds": 0.5}]))
+    append(tmp_path, PAIR, "", Result([{"seconds": 1.5}], "stopped after 600 seconds"))
+    append(tmp_path, other, "", Result([{"seconds": 1.5}, {"seconds": 0.5}]))
 
     with (tmp_path / "runs.csv").open(newline="") as lines:
         rows = list(csv.DictReader(lines))
@@ -193,11 +168,12 @@ def test_a_failed_run_stays_and_is_not_repeated(tmp_path: Path) -> None:
         ("2", "cold", "1.5", ""),
         ("2", "warm", "0.5", ""),
     ]
-    assert set(protocol()) - set(remaining(tmp_path, protocol())) == {PAIR, other}
+    third = Case("main", "postgres", SMALL, 8, "q5", 1, plan="scan")
+    assert remaining(tmp_path, [PAIR, third, other]) == [third]
 
 
 def test_the_warm_run_does_not_follow_a_failed_cold_one(tmp_path: Path) -> None:
-    append(tmp_path, PAIR, 7, Result([], "killed, out of memory"))
+    append(tmp_path, PAIR, "", Result([], "killed, out of memory"))
 
     with (tmp_path / "runs.csv").open(newline="") as lines:
         reasons = [row["failure"] for row in csv.DictReader(lines)]
@@ -209,8 +185,8 @@ def test_keeps_the_durations_of_the_clients_once(tmp_path: Path) -> None:
     result = Result([{"seconds": 60, "queries": 3}], durations=[(1, 1500, 2), (2, 1700, 1)])
 
     # The second time stands for a case that was interrupted before its line in runs.csv.
-    append(tmp_path, case, 7, result)
-    append(tmp_path, case, 7, result)
+    append(tmp_path, case, "", result)
+    append(tmp_path, case, "", result)
 
     [file] = (tmp_path / "clients").iterdir()
     with gzip.open(file, "rt", newline="") as lines:
@@ -224,10 +200,30 @@ def test_keeps_the_durations_of_the_clients_once(tmp_path: Path) -> None:
 def test_finds_the_question_that_got_two_answers(tmp_path: Path) -> None:
     other = Case("main", "postgres", SMALL, 32, "q5", 1)
     failed = Case("main", "clickhouse", SMALL, 32, "q5", 1)
-    append(tmp_path, PAIR, 7, Result([{"rows": 3}, {"rows": 3, "digest": 12}]))
-    append(tmp_path, failed, 7, Result([], "killed, out of memory"))
+    append(tmp_path, PAIR, "", Result([{"rows": 3}, {"rows": 3, "digest": 12}]))
+    append(tmp_path, failed, "", Result([], "killed, out of memory"))
     assert disagreements(tmp_path) == []
 
-    append(tmp_path, other, 7, Result([{"rows": 3}, {"rows": 3, "digest": 13}]))
+    append(tmp_path, other, "", Result([{"rows": 3}, {"rows": 3, "digest": 13}]))
 
-    assert disagreements(tmp_path) == [("rows_5", "q5", "7")]
+    assert disagreements(tmp_path) == [("rows_5", "q5", "")]
+
+
+# DuckDB takes python -c for a person, like the python -m of the client.
+LONG_QUERY = """
+import sys
+from pathlib import Path
+from bench.engines.duckdb import DuckDB
+from bench.tables import Table
+
+engine = DuckDB(Path(sys.argv[1]), Table(5), 10**9)
+engine.answer("SELECT sleep_ms(500) FROM range(5)")
+"""
+
+
+def test_a_long_query_prints_nothing_among_the_measures(tmp_path: Path) -> None:
+    command = [sys.executable, "-c", LONG_QUERY, str(tmp_path / "sources.duckdb")]
+
+    done = run(command, capture_output=True, text=True, check=True)
+
+    assert done.stdout == ""
