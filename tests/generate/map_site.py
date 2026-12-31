@@ -2,8 +2,9 @@
 
 Every pixel of level 10 holds the same eight sources, so the region is as bright at every level and
 a hole cannot be taken for a dark pixel. One pixel of level 6 in twenty holds a single source, to
-give the page something to draw in black. Magnitudes vary, so the limit magnitude does too: the
-second program writes what the page must find.
+give the page something to draw in black. Each pixel goes whole to one of the 32 samples of the 3D
+view, in turn. Magnitudes vary, so the limit magnitude does too: the second program writes what the
+page must find.
 """
 
 import shutil
@@ -30,7 +31,7 @@ MAGNITUDE = f"""
 """
 SOURCES = f"""
     SELECT
-        {start(REGION)} + (i // 8) * {4**19} + {4**19 // 2} + i % 8, 0,
+        {start(REGION)} + (i // 8) * {4**19} + {4**19 // 2} + (i // 8) % 32 * {4**10} + i % 8, 0,
         CASE i % 8 WHEN 0 THEN 1000 / 50 WHEN 1 THEN 1000 / 150 WHEN 2 THEN 1000 / 1000 END,
         if(i % 8 < 3, 100, NULL), 0, false, {MAGNITUDE}, 1.0
     FROM range({8 * 4**8}) r(i)
