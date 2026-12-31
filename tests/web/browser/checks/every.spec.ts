@@ -140,7 +140,7 @@ test("the sources leave the sky for the chart, then come back, all from the keyb
 
   const { x, y } = await lonelyOne(await every.view());
   const light = async (): Promise<number> =>
-    (await colorAt(page, Math.round(x), Math.round(y))).reduce((sum, part) => sum + part);
+    (await colorAt(page, Math.floor(x), Math.floor(y))).reduce((sum, part) => sum + part);
   await expect.poll(light).toBeGreaterThan(150);
 
   await page.keyboard.press("Enter");
