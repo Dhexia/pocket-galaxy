@@ -29,7 +29,7 @@ def describe() -> dict[str, object]:
         "docker": lines("docker", "version", "--format", "{{.Server.Version}}")[0],
         "python": platform.python_version(),
         "duckdb": duckdb.__version__,
-        "images": lines("docker", "compose", "--profile", "*", "config", "--images"),
+        "images": sorted(lines("docker", "compose", "--profile", "*", "config", "--images")),
     }
 
 
