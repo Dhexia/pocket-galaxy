@@ -3,7 +3,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from bench.rows import prepare_partition, prepare_regions, random_sources
+from bench.tables import prepare_partition, prepare_regions
 from pocket_galaxy.fetch import Pixel
 
 PIXEL = Pixel(2, 1)
@@ -44,19 +44,6 @@ def test_prepares_the_columns_of_the_measurements(tmp_path: Path) -> None:
         # Without its bias, a parallax gives no distance.
         (102, START + 2, None, "FLOAT", 4.0, "FLOAT", False),
     ]
-
-
-def test_a_smaller_sample_is_part_of_a_larger_one(tmp_path: Path) -> None:
-    source = write_partition(tmp_path / "lsdb", "SELECT range, 0, 0 FROM range(20_000)")
-    held = {}
-    for percent in (5, 25, 100):
-        file = prepare_partition(source, PIXEL, tmp_path / str(percent), percent)
-        found = duckdb.execute(f"SELECT source_id FROM '{file}'").fetchall()
-        held[percent] = {source_id for (source_id,) in found}
-        assert len(found) == pytest.approx(200 * percent, rel=0.1)
-        assert random_sources([file], 1) == random_sources([tmp_path / "5" / file.name], 1)
-
-    assert held[5] < held[25] < held[100]
 
 
 @pytest.mark.parametrize(

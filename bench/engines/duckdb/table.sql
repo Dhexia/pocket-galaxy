@@ -1,4 +1,4 @@
-CREATE OR REPLACE TABLE sources (
+CREATE TABLE sources (
     source_id BIGINT NOT NULL,
     ra DOUBLE NOT NULL,
     dec DOUBLE NOT NULL,

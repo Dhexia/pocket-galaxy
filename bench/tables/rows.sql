@@ -15,5 +15,4 @@ SELECT
     ag,
     ebpminrp,
     is_known(parallax_over_error, unreliable_astrometry, tentative_parallax_bias) AS known
-FROM read_parquet($source)
-WHERE hash(source_id) % 100 < $percent;
+FROM read_parquet($source);

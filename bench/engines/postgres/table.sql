@@ -1,4 +1,3 @@
-DROP TABLE IF EXISTS sources;
 CREATE TABLE sources (
     source_id bigint NOT NULL,
     ra double precision NOT NULL,

@@ -20,8 +20,8 @@ services:
       nofile: 262144
     ports: ["127.0.0.1:${CLICKHOUSE_PORT:-8123}:8123"]
     volumes:
-      - ./clickhouse/server.yaml:/etc/clickhouse-server/config.d/bench.yaml:ro
-      - ./clickhouse/users.yaml:/etc/clickhouse-server/users.d/bench.yaml:ro
+      - ./engines/clickhouse/server.yaml:/etc/clickhouse-server/config.d/bench.yaml:ro
+      - ./engines/clickhouse/users.yaml:/etc/clickhouse-server/users.d/bench.yaml:ro
       - clickhouse:/var/lib/clickhouse
     healthcheck:
       test: [CMD, clickhouse-client, --query, SELECT 1]
@@ -45,7 +45,7 @@ services:
     shm_size: ${MEMORY}
     ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
     volumes:
-      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./engines/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
       - postgres:/var/lib/postgresql
     healthcheck:
       # By TCP: while the image creates the database, it only answers on its local socket.
