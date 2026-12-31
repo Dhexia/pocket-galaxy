@@ -41,7 +41,7 @@ export function distanceOf({ parallax, overError, bias, unreliable }: ParallaxMe
   return overError > 10 && unreliable !== true ? 1000 / Math.max(0.001, parallax - bias) : null;
 }
 
-export const layerOf =(distance: number | null, bounds: readonly number[]): number =>
+export const layerOf = (distance: number | null, bounds: readonly number[]): number =>
   distance === null ? LAYERS - 1 : bounds.filter((bound) => bound < distance).length;
 
 export function packSources(origin: Origin, sources: readonly Source[], bounds: readonly number[]): Sources {

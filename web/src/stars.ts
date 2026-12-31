@@ -1,8 +1,8 @@
 import colorCode from "./color.glsl?raw";
 import { Program } from "./gl.ts";
 import type { Sources } from "./sources.ts";
+import starCode from "./star.glsl?raw";
 import fragmentCode from "./stars.frag.glsl?raw";
-import vertexCode from "./stars.vert.glsl?raw";
 import type { View } from "./view.ts";
 
 interface StarSet {
@@ -17,9 +17,10 @@ export class StarField {
   readonly #program: Program;
   readonly #sets = new Map<number, StarSet>();
 
-  constructor(gl: WebGL2RenderingContext) {
+  /** The shader gives each source its place, its size and its colour. */
+  constructor(gl: WebGL2RenderingContext, shader: string) {
     this.#gl = gl;
-    this.#program = new Program(gl, colorCode + vertexCode, fragmentCode);
+    this.#program = new Program(gl, colorCode + starCode + shader, fragmentCode);
   }
 
   /** Puts sources in a set, in place of those it held. */
@@ -34,17 +35,12 @@ export class StarField {
     this.#sets.set(number, set);
   }
 
-  /**
-   * Draws some sets with their opacity. `near` goes from 0, for a wide view, to 1, for a close one,
-   * and `eye` from 0 to 1, to keep only what the eye sees.
-   */
-  draw(view: View, limit: number, near: number, eye: number, sets: readonly (readonly [number: number, opacity: number])[]): void {
+  /** Draws some sets with their opacity. `look` gives the shader the rest of what it reads. */
+  draw(view: View, sets: readonly (readonly [number: number, opacity: number])[], look: (program: Program) => void): void {
     const gl = this.#gl;
     this.#program.use(view);
-    gl.uniform1f(this.#program.at("limit"), limit);
-    gl.uniform1f(this.#program.at("near"), near);
-    gl.uniform1f(this.#program.at("eye"), eye);
     gl.uniform1f(this.#program.at("ratio"), gl.drawingBufferWidth / view.width);
+    look(this.#program);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     for (const [number, opacity] of sets) {
