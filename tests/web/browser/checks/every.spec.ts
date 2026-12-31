@@ -154,26 +154,21 @@ test("the sources leave the sky for the chart, then come back, all from the keyb
   await expect.poll(light).toBeGreaterThan(150);
 });
 
-test("a list of files that comes late does not cancel a read", async ({ page }) => {
-  const [lists, parts]: [Route[], Route[]] = [[], []];
+test("the page asks for the list of files once, even when the map draws again before the answer", async ({ page }) => {
+  const lists: Route[] = [];
   await page.route(/esa-files.*json/, (route) => void lists.push(route));
-  await page.route(ESA, (route) => void parts.push(route));
   const every = new Every(page);
   await every.map.open();
   await page.getByRole("button", { name: "Go to the Pleiades" }).click();
   await expect.poll(() => lists.length).toBe(1);
-  // The map draws again before the answer, so the page asks once more.
   await page.locator("#names").uncheck();
-  await expect.poll(() => lists.length).toBe(2);
+  // The page looks at the sky again once the map rests.
+  await page.waitForTimeout(1_500);
+  expect(lists.length).toBe(1);
 
   await lists[0].fulfill({ json: SIZES });
   await expect(every.text).toContainText("in this part of the sky");
-  await every.button.click();
-  await expect.poll(() => parts.length).toBe(1);
-  await Promise.all([page.waitForEvent("requestfinished"), lists[1].fulfill({ json: SIZES })]);
-  await page.route(ESA, answerAsEsa);
-  await answerAsEsa(parts[0]);
-  await expect(every.text).toContainText("read from the files of ESA");
+  await every.read();
 });
 
 test("a move of the map puts sorted sources back on the sky", async ({ page }) => {

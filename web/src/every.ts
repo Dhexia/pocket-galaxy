@@ -88,7 +88,8 @@ export class EverySource {
   #state: State = { name: "far" };
   /** The last read, which waits for the visitor to come back to its part of the sky. */
   #read: Read | null = null;
-  #sizes: RegionSizes | null = null;
+  /** The list of files, asked once, the first time that the map is close enough. */
+  #sizes: Promise<RegionSizes> | null = null;
   #rest = 0;
 
   /** `onGo` runs before each flight to a cluster. */
@@ -155,15 +156,19 @@ export class EverySource {
       return;
     }
     const offer = await this.#offerFor(view);
-    // The list of files can take longer than the visitor to move on, or to start a read.
-    if (view === this.#map.view && state === this.#state) this.#become(offer ? { name: "close", offer } : { name: "far" });
+    // The list of files can take longer than the visitor to move on.
+    if (view === this.#map.view) this.#become(offer ? { name: "close", offer } : { name: "far" });
   }
 
   async #offerFor(view: View): Promise<Offer | null> {
     const disc = zoneOf(view);
     if (disc.radius > WIDEST) return null;
-    this.#sizes ??= await readSizes();
-    const regions = regionsOf(disc, this.#sizes);
+    this.#sizes ??= readSizes().catch((error: unknown) => {
+      // The next look asks again.
+      this.#sizes = null;
+      throw error;
+    });
+    const regions = regionsOf(disc, await this.#sizes);
     const estimate = estimateRead(disc, regions, this.#map.journey.counts);
     return estimate && estimate.bytes <= HEAVIEST ? { disc, regions, ...estimate } : null;
   }
