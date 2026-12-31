@@ -20,8 +20,9 @@ which queries a pre-aggregate can serve, and will measure what the others cost i
 For the map, yes: its counts are computed once, into 172 MB of static files. For a free filter, no: it needs an engine,
 and the benchmark will measure its time and memory in DuckDB, PostgreSQL and ClickHouse.
 
-For fun, the map also draws the 111 million sources brighter than G = 16.5 one by one. They take 509 MB, within the 1 GB
-of GitHub Pages. With a server, this would be a query, not a copy.
+For fun, the map also draws the 111 million sources brighter than G = 16.5 one by one, and places in 3D the 15 million
+brighter than G = 14 with a known distance. They take 589 MB, within the 1 GB of GitHub Pages. With a server, this would
+be a query, not a copy.
 
 The fainter ones stay at ESA. From close by, a click reads every source in view from the files of the catalogue: the
 browser finds the rows in the page index of Parquet, and requests only their bytes. The Pleiades take 3 MB of the 581 GB.
@@ -52,7 +53,7 @@ make fetch build serve
 ```
 
 This maps one region around the Pleiades, from a download of 49 MB. For the full sky, `make site` downloads the
-ready-made files (694 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
+ready-made files (774 MB) and writes the page in `web/dist`. `make check` runs the linters, the types and the tests.
 
 ## Next: the queries that a pre-aggregate cannot serve
 
