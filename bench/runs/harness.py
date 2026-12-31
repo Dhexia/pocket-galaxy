@@ -16,7 +16,7 @@ CORES = 8
 # Seconds before a query is stopped, and seconds of work for several clients.
 LIMIT = 600
 MINUTE = 60
-ENGINE_ERRORS = ("duckdb.", "clickhouse_connect.", "psycopg.")
+ENGINE_ERRORS = ("_duckdb.", "clickhouse_connect.", "psycopg.")
 
 
 def output(*command: str, env: dict[str, str]) -> str:

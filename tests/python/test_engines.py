@@ -1,6 +1,8 @@
 """The three engines give the same answers. Needs the servers of make check-engines."""
 
+import sys
 from pathlib import Path
+from subprocess import run
 
 import duckdb
 import pytest
@@ -13,6 +15,7 @@ from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open
 from bench.engines.clickhouse import ClickHouse
 from bench.engines.postgres import Postgres
 from bench.load import load
+from bench.runs import failure
 from bench.spread import blocks_to_read
 from bench.tables import TABLES, Table, magnitude_bounds, random_sources, write_samples
 from pocket_galaxy.fetch import region_pixel
@@ -162,3 +165,20 @@ def test_the_client_of_clickhouse_waits_for_a_long_merge(engines: dict[str, Engi
     seconds = held.client.timeout.read_timeout
     assert seconds is not None
     assert seconds > 3600
+
+
+REFUSED = """
+import sys
+from pathlib import Path
+from bench.engines import open_engine
+from bench.tables import Table
+
+open_engine(sys.argv[1], Table(100), Path(sys.argv[2])).answer("SELECT 1 FROM nowhere")
+"""
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_an_error_of_the_engine_is_a_result(tmp_path: Path, name: str) -> None:
+    done = run([sys.executable, "-c", REFUSED, name, str(tmp_path)], capture_output=True, text=True)
+
+    assert "nowhere" in failure(done)

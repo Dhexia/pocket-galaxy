@@ -133,8 +133,8 @@ def test_several_clients_count_the_queries_that_end_in_time(
         (137, "", "killed, out of memory"),
         (
             1,
-            "duckdb.OutOfMemoryException: Out of Memory Error: x",
-            "duckdb.OutOfMemoryException: Out of Memory Error: x",
+            "_duckdb.OutOfMemoryException: Out of Memory Error: x\n\nPossible solutions:",
+            "_duckdb.OutOfMemoryException: Out of Memory Error: x",
         ),
         (
             1,
