@@ -1,4 +1,4 @@
-import { Program } from "./gl.ts";
+import { FULL_SCREEN, Program } from "./gl.ts";
 import healpixCode from "./healpix.glsl?raw";
 import { pixelAt, type Vector } from "./healpix.ts";
 import { pull } from "./motion.ts";
@@ -12,11 +12,6 @@ const SIDE = 1024;
 const TILE_SIDE = 64;
 const SLOT_COLUMNS = 64;
 const PLAN_EVERY = 100;
-
-const FULL_SCREEN = `
-void main() {
-  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
-}`;
 
 /** Images of each tile, one behind the other, under a name that the shader reads. */
 interface Texture<T> {
