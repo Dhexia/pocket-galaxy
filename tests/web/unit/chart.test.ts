@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { layerChart, lineOf, sliceChart } from "../../../web/src/chart.ts";
+import { layerChart, lineOf, sliceChart, spaceChart } from "../../../web/src/chart.ts";
 import { SLICES } from "../../../web/src/limits.ts";
 import { LAYERS } from "../../../web/src/tiles.ts";
 
@@ -24,6 +24,18 @@ test("a pixel is next to its own fullest layer, and the sources without a distan
   assert.equal(last, 3);
   assert.deepEqual(bars.map(({ height }) => height), fill(LAYERS, { 0: 0.25, 1: 1, 15: 1 }));
   assert.deepEqual(bars.map(({ here }) => here), [0.25, 0, 1, ...Array(12).fill(0), null]);
+});
+
+test("the 3D view has the same bars, without the sources that have no distance", () => {
+  const [layers, space] = [layerChart(SKY, 3, null), spaceChart(SKY, 3)];
+
+  assert.deepEqual(space.bars, layers.bars.slice(0, LAYERS - 1));
+  assert.ok(space.ticks.length > 0);
+  for (const [i, [text, at]] of space.ticks.entries()) {
+    const [name, place] = layers.ticks[i];
+    assert.equal(text, name);
+    assert.ok(Math.abs(at * space.bars.length - place * layers.bars.length) < 1e-9, `${text} is at the edge of the same bar`);
+  }
 });
 
 test("the line of a limit is where the bars cross one half", () => {

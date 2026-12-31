@@ -14,7 +14,7 @@ interface Bar {
 }
 
 export interface Chart {
-  readonly of: "layers" | "slices";
+  readonly of: "layers" | "slices" | "space";
   readonly bars: readonly Bar[];
   /** The last bar that the map shows. Null when it shows the limits, which come from all of them. */
   readonly last: number | null;
@@ -44,6 +44,17 @@ export function layerChart({ layer_bounds, layer_sources }: Layers, last: number
       ...[0, 4, 8, 12].map((layer): Tick => [parsecs(layer_bounds[layer]), (layer + 1) / LAYERS]),
       ["none", 1 - 0.5 / LAYERS],
     ],
+  };
+}
+
+/** The layers around the visitor of the 3D view, who stands on one of them. */
+export function spaceChart(manifest: Layers, last: number): Chart {
+  const { bars, ticks } = layerChart(manifest, last, null);
+  return {
+    of: "space", last, limits: [],
+    // Without the sources of unknown distance, which have no place in 3D.
+    bars: bars.slice(0, -1),
+    ticks: ticks.slice(0, -1).map(([text, at]): Tick => [text, (at * LAYERS) / (LAYERS - 1)]),
   };
 }
 

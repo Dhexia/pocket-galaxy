@@ -68,6 +68,14 @@ export function describeLayer(layer: number, { layer_bounds, layer_sources, sour
   };
 }
 
+/** How far the visitor of the 3D view is, and what is drawn around the Sun. */
+export function describeSpace(far: number, drawn: number, { space }: Manifest): Setting {
+  return {
+    name: "Your distance from the Sun", value: `${about(far, 2)} pc`, note: `${about(far * LIGHT_YEARS, 2)} light-years`,
+    total: `${count(drawn)} of ${count(space.sources)} sources drawn: those of magnitude ${space.faintest} or brighter with a distance known to about 10% or better`,
+  };
+}
+
 function describeLimit(limit: number | null, { slice_bounds }: Manifest, decimals: number): string {
   if (limit === null) return "Too few sources";
   if (limit === -Infinity) return `G < ${slice_bounds[0]}`;

@@ -1,7 +1,14 @@
-// The names of the stars, next to them.
+// Names on the map, next to what they name.
 import { make } from "./dom.ts";
+import type { Place } from "./gestures.ts";
 import type { Named } from "./landmarks.ts";
 import { fitScale, placeOf, type View } from "./view.ts";
+
+/** Of the map, in pixels. */
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
 
 /** Room taken on the screen by a line of text. */
 export interface Room {
@@ -12,7 +19,7 @@ export interface Room {
 
 export interface Label extends Room {
   readonly name: string;
-  /** The place of the star. The name goes to its right, or to its left near the edge of the screen. */
+  /** The place that has this name. The text goes to its right, or to its left near the edge of the screen. */
   readonly x: number;
   readonly turned: boolean;
 }
@@ -35,6 +42,15 @@ export function freeRoom(room: Room, taken: readonly Room[]): Room | null {
   return null;
 }
 
+/** A name next to its place, or null out of the screen and where it would cover another one. */
+export function labelAt(name: string, [x, y]: Place, { width, height }: Size, taken: readonly Room[]): Label | null {
+  if (x < 0 || y < 0 || x > width || y > height) return null;
+  const room = roomOf(name, x, y);
+  const turned = x + room.width > width;
+  const label = { ...room, left: turned ? x - room.width : x, name, x, turned };
+  return taken.some((other) => covers(label, other)) ? null : label;
+}
+
 /** The magnitude from which a star has no name yet. The whole sky has none, then each doubling of the scale brings fainter stars. */
 export function namedUpTo(view: View): number {
   const zoom = Math.log2(view.scale / fitScale(view.width, view.height));
@@ -50,12 +66,8 @@ export function placeNames(
   for (const { name, at, magnitude, layer } of names) {
     if (labels.length === MOST || magnitude >= faintest) break;
     if (layer > shown.layer) continue;
-    const [x, y] = placeOf(view, at);
-    if (x < 0 || y < 0 || x > view.width || y > view.height) continue;
-    const room = roomOf(name, x, y);
-    const turned = x + room.width > view.width;
-    const label = { ...room, left: turned ? x - room.width : x, name, x, turned };
-    if (![...taken, ...labels].some((other) => covers(label, other))) labels.push(label);
+    const label = labelAt(name, placeOf(view, at), view, [...taken, ...labels]);
+    if (label) labels.push(label);
   }
   return labels;
 }

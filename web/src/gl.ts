@@ -6,6 +6,12 @@ precision highp int;
 precision highp sampler2DArray;
 `;
 
+/** Three vertices without any data: a triangle that covers the screen. */
+export const FULL_SCREEN = `
+void main() {
+  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
+}`;
+
 /** A program of the graphics card, and the places of its variables. */
 export class Program {
   readonly #gl: WebGL2RenderingContext;

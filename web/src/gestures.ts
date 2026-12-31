@@ -1,8 +1,18 @@
-import type { Vector } from "./healpix.ts";
-import type { SkyMap } from "./map.ts";
-import { directionAt, hold, zoomed } from "./view.ts";
+/** In pixels, from the top left corner of the map. */
+export type Place = readonly [x: number, y: number];
 
-type Place = readonly [x: number, y: number];
+/** What the gestures move. */
+export interface Movable {
+  /** Takes what is at a place, for the next drag. */
+  grab(at: Place): void;
+  /** Brings what was taken to another place, so many times closer. */
+  drag(to: Place, factor: number): void;
+  zoomAt(at: Place, factor: number): void;
+  /** Moves by some pixels, little by little. */
+  step(move: Place): void;
+  zoom(factor: number): void;
+  flyHome(): void;
+}
 
 const CLICK = 5;
 const STEP = 80;
@@ -13,10 +23,9 @@ const MOVES: Readonly<Record<string, Place>> = {
   ArrowDown: [0, -STEP],
 };
 
-/** Drag, wheel, pinch, keyboard and click. The place under the pointer stays under it. */
-export function listen(canvas: HTMLCanvasElement, map: SkyMap, onClick: (x: number, y: number) => void): void {
+/** Drag, wheel, pinch, keyboard and click, for what is on the screen. */
+export function listen(canvas: HTMLCanvasElement, moved: () => Movable, onClick: (...at: Place) => void): void {
   const pointers = new Map<number, Place>();
-  let held: Vector | null = null;
   let spread = 0;
   let travelled = 0;
 
@@ -30,7 +39,7 @@ export function listen(canvas: HTMLCanvasElement, map: SkyMap, onClick: (x: numb
     return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
   };
   const grab = (): void => {
-    held = pointers.size > 0 ? directionAt(map.view, ...middle()) : null;
+    if (pointers.size > 0) moved().grab(middle());
     spread = gap();
   };
   const at = (event: MouseEvent): Place => [event.offsetX, event.offsetY];
@@ -39,7 +48,6 @@ export function listen(canvas: HTMLCanvasElement, map: SkyMap, onClick: (x: numb
     canvas.setPointerCapture(event.pointerId);
     if (pointers.size === 0) travelled = 0;
     pointers.set(event.pointerId, at(event));
-    map.show(map.view);
     grab();
   });
   canvas.addEventListener("pointermove", (event) => {
@@ -50,8 +58,7 @@ export function listen(canvas: HTMLCanvasElement, map: SkyMap, onClick: (x: numb
     pointers.set(event.pointerId, now);
     const factor = spread > 0 ? gap() / spread : 1;
     spread = gap();
-    const view = zoomed(map.view, factor);
-    map.show(held ? hold(view, held, ...middle()) : view);
+    moved().drag(middle(), factor);
   });
   for (const name of ["pointerup", "pointercancel"] as const) {
     canvas.addEventListener(name, (event) => {
@@ -68,24 +75,19 @@ export function listen(canvas: HTMLCanvasElement, map: SkyMap, onClick: (x: numb
       // A pinch on a trackpad arrives as a wheel with the control key, in smaller steps.
       const speed = event.ctrlKey ? 0.012 : 0.0025;
       const turn = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-      const view = zoomed(map.view, Math.exp(-Math.max(-120, Math.min(120, turn)) * speed));
-      const under = directionAt(map.view, ...at(event));
-      map.show(under ? hold(view, under, ...at(event)) : view);
+      moved().zoomAt(at(event), Math.exp(-Math.max(-120, Math.min(120, turn)) * speed));
     },
     { passive: false },
   );
 
   canvas.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const { width, height } = map.view;
     const move = MOVES[event.key];
-    if (move) {
-      const centre = directionAt(map.view, width / 2, height / 2);
-      if (centre) map.fly(hold(map.view, centre, width / 2 + move[0], height / 2 + move[1]), 200);
-    } else if (event.key === "+" || event.key === "=") map.zoom(1.6);
-    else if (event.key === "-") map.zoom(1 / 1.6);
-    else if (event.key === "0") map.flyHome();
-    else if (event.key === "Enter") onClick(width / 2, height / 2);
+    if (move) moved().step(move);
+    else if (event.key === "+" || event.key === "=") moved().zoom(1.6);
+    else if (event.key === "-") moved().zoom(1 / 1.6);
+    else if (event.key === "0") moved().flyHome();
+    else if (event.key === "Enter") onClick(canvas.clientWidth / 2, canvas.clientHeight / 2);
     else return;
     event.preventDefault();
   });

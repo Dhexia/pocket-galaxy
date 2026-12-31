@@ -14,6 +14,7 @@ import { SkyMap, type Manifest, type PictureName } from "./map.ts";
 import { still } from "./motion.ts";
 import { NameLabels, placeNames, roomOf } from "./names.ts";
 import { drawPanel, type State } from "./panel.ts";
+import { nameMarks } from "./space-marks.ts";
 import { LAYERS } from "./tiles.ts";
 import { directionAt, placeOf } from "./view.ts";
 
@@ -40,7 +41,10 @@ async function start(): Promise<void> {
   const manifest = (await answer.json()) as Manifest;
 
   const [canvas, pin, slider] = [element<HTMLCanvasElement>("sky"), element("pin"), element<HTMLInputElement>("slider")];
-  const state: State = { picture: "journey", layer: LAYERS - 1, quantity: "limit", slice: 9, eye: false, found: null };
+  const state: State = {
+    picture: "journey", layer: LAYERS - 1, quantity: "limit", slice: 9, eye: false, found: null,
+    space: { step: 0, far: 0, samples: 0, sources: 0, reading: false },
+  };
   const labels = PLACES.map(({ name }) => make("span", "", name));
   element("labels").append(...labels);
   const [starLabels, figures] = [new NameLabels(element("labels")), element<HTMLCanvasElement>("figures")];
@@ -59,7 +63,8 @@ async function start(): Promise<void> {
     const { shown } = map;
     document.body.classList.toggle("ready", map[shown].ready);
     document.body.classList.toggle("science", shown === "science");
-    document.body.classList.toggle("far", map[shown].level === manifest.levels[shown][0]);
+    document.body.classList.toggle("space", shown === "space");
+    document.body.classList.toggle("far", shown !== "space" && map[shown].level === manifest.levels[shown][0]);
     moveCursor(element("chart"), map[shown].at);
     PLACES.forEach(({ target }, i) => put(labels[i], target));
     drawPin();
@@ -67,6 +72,7 @@ async function start(): Promise<void> {
       drawLandmarks();
       every.follow();
     }
+    if (shown === "space") drawMarks();
   });
   const drawLandmarks = (): void => {
     const shown = { layer: state.layer, faintest: map.journey.faintest };
@@ -79,10 +85,17 @@ async function start(): Promise<void> {
     }
   };
 
+  const drawMarks = (): void => {
+    starLabels.draw(nameMarks(map.space.eye(map.view)));
+    // The panel follows the visitor, and the samples as they arrive.
+    const { state: space } = map.space;
+    if (JSON.stringify(space) !== JSON.stringify(state.space)) change({ space });
+  };
+
   const change = (changes: Partial<State>): void => {
     Object.assign(state, changes);
     if (state.picture === "journey") map.journey.limit = state.layer;
-    else map.science.upTo = state.quantity === "limit" ? null : state.slice;
+    if (state.picture === "science") map.science.upTo = state.quantity === "limit" ? null : state.slice;
     drawPanel(state, manifest);
     drawPin();
   };
@@ -94,6 +107,7 @@ async function start(): Promise<void> {
   let turns = 0;
   for (const tab of document.querySelectorAll<HTMLElement>("button[data-picture]")) {
     const picture = tab.dataset.picture as PictureName;
+    if (picture === "space") tab.hidden = !map.hasSpace;
     // The other view gets ready as soon as the visitor comes near its name.
     for (const event of ["pointerenter", "focus"]) tab.addEventListener(event, () => map.prepare(picture));
     tab.addEventListener("click", async () => {
@@ -115,20 +129,27 @@ async function start(): Promise<void> {
   for (const button of document.querySelectorAll<HTMLElement>("button[data-quantity]")) {
     button.addEventListener("click", () => change({ quantity: button.dataset.quantity as State["quantity"] }));
   }
+  const slide: Readonly<Record<PictureName, (at: number) => void>> = {
+    journey: (at) => {
+      change({ layer: Math.round(at) });
+      map.journey.limit = at;
+    },
+    science: (at) => {
+      change({ slice: Math.round(at) });
+      map.science.upTo = at;
+    },
+    space: (at) => map.space.visitor.goTo(at),
+  };
   // The map follows a pointer between two steps, then settles on the nearest one. Keys go step by step.
   slider.addEventListener("pointerdown", () => (slider.step = "any"));
   slider.addEventListener("keydown", () => (slider.step = "1"));
-  slider.addEventListener("input", () => {
-    const at = Number(slider.value);
-    const journey = state.picture === "journey";
-    change({ [journey ? "layer" : "slice"]: Math.round(at) });
-    if (journey) map.journey.limit = at;
-    else map.science.upTo = at;
-  });
+  slider.addEventListener("input", () => slide[state.picture](Number(slider.value)));
   slider.addEventListener("change", () => {
     slider.value = String(Math.round(Number(slider.value)));
-    change({});
+    slide[state.picture](Number(slider.value));
   });
+  element("leave").addEventListener("click", () => map.space.visitor.leave());
+  element("draw-all").addEventListener("click", () => map.space.samples.readAll());
   showNames.addEventListener("change", () => map.show(map.view));
   const drawEye = (): void => {
     element("lines-choice").hidden = !eye.checked;
@@ -153,13 +174,14 @@ async function start(): Promise<void> {
     element("places").append(item);
   }
   element("close").addEventListener("click", () => change({ found: null }));
-  element("home").addEventListener("click", () => map.flyHome());
-  element("closer").addEventListener("click", () => map.zoom(1.8));
-  element("farther").addEventListener("click", () => map.zoom(1 / 1.8));
+  element("home").addEventListener("click", () => map.moved.flyHome());
+  element("closer").addEventListener("click", () => map.moved.zoom(1.8));
+  element("farther").addEventListener("click", () => map.moved.zoom(1 / 1.8));
 
   let clicks = 0;
-  listen(canvas, map, async (x, y) => {
+  listen(canvas, () => map.moved, async (x, y) => {
     const [click, { picture }] = [++clicks, state];
+    if (picture === "space") return;
     const found = await map[picture].find(map.view, x, y);
     // The visitor may have moved on while the counts were read.
     if (click !== clicks || picture !== state.picture) return;

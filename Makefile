@@ -5,7 +5,7 @@ REGIONS = 0010
 SOURCE = data/lsdb/
 REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010/sector_001/GaiaSource_0010_001_001.parquet
 # The tiles of the full sky, attached to a release.
-TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.2.0/tiles.tar
+TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.3.0/tiles.tar
 # The part of the browser checks to run, for the machines of the CI.
 SHARD = 1/1
 # Apart from the servers of the measurements, whose volumes hold hours of loading.
@@ -74,7 +74,7 @@ api:
 # The tiles in one file, with their licence, to attach to a release. The repository keeps its checksum.
 archive:
 	COPYFILE_DISABLE=1 tar --no-xattrs --numeric-owner -cf data/tiles.tar \
-		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json points science
+		-C $(CURDIR) LICENSE-DATA -C $(or $(SITE),$(CURDIR)/data/site) bright.parquet journey manifest.json points science space
 	shasum -a 256 data/tiles.tar > web/tiles.sha256
 
 data/tiles.tar:

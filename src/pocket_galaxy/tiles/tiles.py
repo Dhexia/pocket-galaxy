@@ -20,6 +20,10 @@ POINTS = {"tile_level": 5, "level": 19}
 # A bound of the slices, which count these sources too. One magnitude more would pass the 1 GB of a
 # site on GitHub Pages.
 FAINTEST = 16.5
+# The 3D view reads its sources in samples of the whole sky: one is already an image, and the others
+# refine it. Its faintest magnitude is another bound of the slices.
+SPACE_SAMPLES = 32
+SPACE_FAINTEST = 14.0
 
 
 def write_query(
@@ -90,21 +94,54 @@ def add_up(db: duckdb.DuckDBPyConnection, folder: Path, columns: str) -> list[in
     return [int(number) for number in sums]
 
 
+def count_brighter(db: duckdb.DuckDBPyConnection, site: Path, columns: str, faintest: float) -> int:
+    """Add up the slices of the science tiles down to one of their bounds."""
+    [(bounds,)] = db.sql("SELECT slice_bounds()").fetchall()
+    return sum(add_up(db, site / "science/6", columns)[: bounds.index(faintest) + 1])
+
+
+def weigh(folder: Path) -> int:
+    return sum(file.stat().st_size for file in folder.glob("*.parquet"))
+
+
 def write_points(db: duckdb.DuckDBPyConnection, counts: dict[Pixel, str], site: Path) -> None:
     """Write the sources drawn one by one, as many as the science tiles count."""
     folder = site / "points"
     write_tiles(db, "points", counts, POINTS["tile_level"], {**POINTS}, folder)
-    [(bounds,)] = db.sql("SELECT slice_bounds()").fetchall()
-    slices = add_up(db, site / "science/6", "total_.*")
-    expected = sum(slices[: bounds.index(FAINTEST) + 1])
+    expected = count_brighter(db, site, "total_.*", FAINTEST)
     [(found,)] = db.sql(f"SELECT count(*) FROM '{folder}/*.parquet'").fetchall()
-    size = sum(file.stat().st_size for file in folder.glob("*.parquet"))
-    print(f"points: {size} bytes, {found} sources")
+    print(f"points: {weigh(folder)} bytes, {found} sources")
     if found != expected:
         raise ValueError(f"{found} sources one by one instead of {expected}")
 
 
-def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> None:
+def write_space(db: duckdb.DuckDBPyConnection, site: Path) -> dict[str, float]:
+    """Write the samples of the 3D view from the points of the site, and describe them."""
+    folder = site / "space"
+    parameters = {
+        "files": f"{site}/points/*.parquet",
+        "faintest": SPACE_FAINTEST,
+        "samples": SPACE_SAMPLES,
+    }
+    for sample in range(SPACE_SAMPLES):
+        write_query(db, "space", {**parameters, "sample": sample}, folder / f"{sample}.parquet")
+
+    expected = count_brighter(db, site, "known_.*", SPACE_FAINTEST)
+    # Magnitudes are in tenths, so the last tenth holds sources from both sides of the bound.
+    [(fewest, found)] = db.sql(f"""
+        SELECT count(*) FILTER (magnitude < {10 * SPACE_FAINTEST}), count(*)
+        FROM '{folder}/*.parquet'
+    """).fetchall()
+    size = weigh(folder)
+    print(f"space: {size} bytes, {found} sources")
+    if not fewest <= expected <= found:
+        raise ValueError(f"{fewest} to {found} sources in 3D instead of {expected}")
+    return {"files": SPACE_SAMPLES, "faintest": SPACE_FAINTEST, "sources": found, "bytes": size}
+
+
+def write_manifest(
+    db: duckdb.DuckDBPyConnection, sources: int, space: dict[str, float], site: Path
+) -> None:
     [(layers, slices)] = db.sql("SELECT layer_bounds(), slice_bounds()").fetchall()
     manifest = {
         "release": "Gaia DR4",
@@ -113,6 +150,7 @@ def write_manifest(db: duckdb.DuckDBPyConnection, sources: int, site: Path) -> N
         "sources": sources,
         "levels": LEVELS,
         "points": {**POINTS, "faintest": FAINTEST},
+        "space": space,
         "layer_bounds": layers,
         "slice_bounds": slices,
         "layer_sources": add_up(db, site / "journey/6", "sources_.*"),
@@ -141,7 +179,7 @@ def build(source: str, work: Path, site: Path) -> None:
                 parameters: dict[str, object] = {"finest": levels[-1], "level": level}
                 write_tiles(db, view, counts, level - TILE_DEPTH, parameters, folder)
                 files = list(folder.glob("*.parquet"))
-                size = sum(file.stat().st_size for file in files)
+                size = weigh(folder)
                 sources = sum(add_up(db, folder, "sources_.*|total_.*"))
                 print(f"{view} {level}: {len(files)} files, {size} bytes, {sources} sources")
                 totals.add(sources)
@@ -149,6 +187,7 @@ def build(source: str, work: Path, site: Path) -> None:
             raise ValueError(f"The levels do not hold the same number of sources: {totals}")
         points = {pixel: str(work / "points" / pixel.partition) for pixel in partitions}
         write_points(db, points, site)
+        space = write_space(db, site)
         bright = [str(work / "bright" / pixel.partition) for pixel in partitions]
         write_query(db, "bright", {"files": bright}, site / "bright.parquet")
-        write_manifest(db, totals.pop(), site)
+        write_manifest(db, totals.pop(), space, site)

@@ -47,6 +47,7 @@ def test_the_answers_given_to_the_map_are_those_of_the_rules() -> None:
                 SELECT
                     name,
                     distance AS given,
+                    step,
                     CASE
                         WHEN is_known(parallax_over_error, unreliable, bias)
                             THEN distance(parallax, bias)
@@ -54,7 +55,12 @@ def test_the_answers_given_to_the_map_are_those_of_the_rules() -> None:
                 FROM read_parquet($file)
             )
 
-            SELECT count(*), list(name) FILTER (given IS DISTINCT FROM expected) FROM answers
+            SELECT
+                count(*),
+                list(name) FILTER (
+                    given IS DISTINCT FROM expected OR step IS DISTINCT FROM distance_step(expected)
+                )
+            FROM answers
             """,
             {"file": str(DISTANCES)},
         ).fetchall()
