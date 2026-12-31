@@ -4,7 +4,7 @@ An out-of-core batch pipeline that pre-aggregates [Gaia DR4](https://www.cosmos.
 and 581 GB of Parquet, into 172 MB of static tiles. The map is served without a database or an API. The project shows
 which queries a pre-aggregate can serve, and will measure what the others cost in three engines.
 
-**[Open the map](https://dhexia.github.io/pocket-galaxy/)**
+[![Open the map](docs/open-map.webp)](https://dhexia.github.io/pocket-galaxy/)
 
 ![The bytes left at each step: 581 GB in the source, 60 GB in 7 columns, 665 MB of partial aggregates, 172 MB of tiles, 1.5 MB for the first view](docs/pipeline.svg)
 
@@ -15,14 +15,13 @@ which queries a pre-aggregate can serve, and will measure what the others cost i
 
 ## The question, and the fun part
 
-Which questions about two billion rows can static files answer, and what do the others cost? The 172 MB of aggregates
-answer the first half. Their size follows the grid of the sky, not the number of sources. The benchmark will answer the
-second half.
+**Can two billion rows be explored without a database?**
 
-The map also goes further than the question, for the pleasure of seeing real stars. It runs without a server, within the
-1 GB that GitHub Pages allows, and this limit decides how many sources it shows one by one: those brighter than
-G = 16.5. They are 111 million rows, in 509 MB. Unlike the aggregates, this layer grows with the number of sources. With
-a server, it would be a query, not a copy.
+For the map, yes: its counts are computed once, into 172 MB of static files. For a free filter, no: it needs an engine,
+and the benchmark will measure its time and memory in DuckDB, PostgreSQL and ClickHouse.
+
+For fun, the map also draws the 111 million sources brighter than G = 16.5 one by one. They take 509 MB, within the 1 GB
+of GitHub Pages. With a server, this would be a query, not a copy.
 
 ## Pipeline design
 

@@ -16,6 +16,8 @@ test("from close by, each source brighter than magnitude 16.5 is a point that a 
   const file = readFileSync(new URL(`points/${pixelAt(points.tile_level, PLEIADES)}.parquet`, SITE));
   const { pixel, magnitude, distance } = await readColumns(new Uint8Array(file).buffer);
   await keepDrawings(page);
+  // Without a graphics card, a slow machine spends most of its time on the flight.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const map = new MapPage(page);
   const tiles = countFiles(page, /points\//);
   await map.open();
