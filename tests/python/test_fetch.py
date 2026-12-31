@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import duckdb
@@ -5,6 +6,7 @@ import pytest
 
 from pocket_galaxy.fetch import (
     TILE_COLUMNS,
+    DataFile,
     Pixel,
     check_partition,
     fetch_partition,
@@ -13,6 +15,7 @@ from pocket_galaxy.fetch import (
     read_partitions,
     region_pixel,
 )
+from pocket_galaxy.fetch.region_sizes import region_sizes, write_region_sizes
 
 LISTING = (
     "./data/region=000/sector_001/GaiaSource_000_001_001.parquet\t250284572\n"
@@ -153,3 +156,35 @@ def test_interrupted_run_starts_the_partition_again(tmp_path: Path) -> None:
     fetch_partition(source, Pixel(2, 1), tmp_path / "copy")
 
     assert list(target.parent.iterdir()) == [target]
+
+
+def name_of(region: str, part: int = 1) -> str:
+    return f"data/region={region}/sector_001/GaiaSource_{region}_001_{part:03}.parquet"
+
+
+WHOLE_SKY = [DataFile(name_of(region), 5) for region in "0123456789AB"]
+
+
+def test_the_map_gets_the_sizes_of_each_region_in_the_order_of_its_files(tmp_path: Path) -> None:
+    files = [*WHOLE_SKY[:3], DataFile(name_of("2", part=2), 7), *WHOLE_SKY[3:]]
+
+    write_region_sizes(files, tmp_path / "sizes.json")
+
+    text = (tmp_path / "sizes.json").read_text()
+    assert json.loads(text) == {
+        region: [5, 7] if region == "2" else [5] for region in "0123456789AB"
+    }
+    assert '\n"2": [5, 7],\n' in text, "one region on each line"
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ([*WHOLE_SKY, DataFile(name_of("B", part=3), 5)], "B_001_003.parquet: .*B_001_002"),
+        ([*WHOLE_SKY, DataFile("data/region=B/extra.parquet", 5)], "extra.parquet: "),
+        (WHOLE_SKY[1:], "11 of the 12"),
+    ],
+)
+def test_a_list_that_the_map_could_not_use_is_refused(files: list[DataFile], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        region_sizes(files)
