@@ -11,8 +11,11 @@ export interface Source {
   readonly distance: number | null;
 }
 
-/** Another list for the stars that Gaia lacks, its brightest sources, or a tile, where the values are in steps. */
-export type Origin = "other list" | "bright" | "tile";
+/**
+ * Another list for the stars that Gaia lacks, its brightest sources, a tile, where the values are in steps,
+ * or the files of ESA.
+ */
+export type Origin = "other list" | "bright" | "tile" | "esa";
 
 /** The same sources, ready for the graphics card. */
 export interface Sources {

@@ -4,6 +4,8 @@ import { pixelsIn, type Disc, type PixelRange } from "./healpix.ts";
 const ROOT = "https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/";
 /** The rows follow source_id, which starts with a pixel of this level. */
 export const SOURCE_LEVEL = 12;
+/** The smallest source_id of a pixel. */
+export const firstSource = (pixel: number): bigint => BigInt(pixel) << 35n;
 // From the centre of a pixel to its furthest corner, in radians.
 const CORNER = 2 ** -SOURCE_LEVEL;
 // A source can have left the pixel of its source_id, by less than this in a file of 286,000 sources: 5 arcseconds.
