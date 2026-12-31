@@ -264,6 +264,63 @@ def test_a_source_is_in_the_tile_of_its_pixel_and_in_order(site: Path) -> None:
         assert {pixel // 4 ** (19 - 5) for pixel in pixels} <= {int(file.stem)}
 
 
+def test_the_3d_view_holds_every_bright_source_with_a_known_distance_once(
+    sky: str, site: Path
+) -> None:
+    expected = duckdb.execute(f"""
+        SELECT _healpix_29 >> 20 AS pixel, round(10 * phot_g_mean_mag) AS tenths
+        FROM read_parquet('{sky}dataset/*/*/*.parquet')
+        WHERE tenths <= 140 AND parallax_over_error > 10 AND unreliable_astrometry IS NOT true
+          AND tentative_parallax_bias IS NOT NULL
+        ORDER BY ALL
+    """).fetchall()
+    files = [site / f"space/{sample}.parquet" for sample in range(32)]
+    found = [duckdb.execute(f"SELECT pixel, magnitude FROM '{file}'").fetchall() for file in files]
+
+    assert len(expected) > 1000
+    assert sorted(source for sample in found for source in sample) == expected
+    for number, sample in enumerate(found):
+        assert {pixel % 32 for pixel, _ in sample} == {number}
+    assert json.loads((site / "manifest.json").read_text())["space"] == {
+        "files": 32,
+        "faintest": 14.0,
+        "sources": len(expected),
+        "bytes": sum(file.stat().st_size for file in files),
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "distances"),
+    [
+        ("5.0, 50.0, -0.04, false, 14.04", [(24,)]),  # kept as 14.0, like the ones just below
+        ("5.0, 50.0, -0.04, false, 14.06", []),
+        ("NULL, NULL, NULL, NULL, 12.0", []),
+    ],
+)
+def test_the_3d_view_needs_a_bright_source_and_its_distance(
+    tmp_path: Path, source: str, distances: list[tuple[int]]
+) -> None:
+    sky = write_sources(tmp_path, f"({start(PARTITIONS[0])}, 0, {source}, 1.0)")
+    build(sky, tmp_path / "work", tmp_path / "site")
+
+    found = duckdb.execute(f"SELECT distance FROM '{tmp_path}/site/space/*.parquet'").fetchall()
+    assert found == distances
+
+
+@pytest.mark.parametrize("change", ["NULL::SMALLINT AS distance", "0::UTINYINT AS magnitude"])
+def test_a_3d_view_that_the_science_tiles_contradict_stops_the_build(
+    sky: str, tmp_path: Path, change: str
+) -> None:
+    build(sky, tmp_path / "work", tmp_path / "site")
+    points = tmp_path / "work/points" / PARTITIONS[0].partition
+    changed = tmp_path / "changed.parquet"
+    duckdb.execute(f"COPY (SELECT * REPLACE ({change}) FROM '{points}') TO '{changed}'")
+    changed.replace(points)
+
+    with pytest.raises(ValueError, match=r"\d+ to \d+ sources in 3D instead of \d+"):
+        build(sky, tmp_path / "work", tmp_path / "site")
+
+
 def test_an_interrupted_build_gives_the_same_files(sky: str, site: Path, tmp_path: Path) -> None:
     source = f"{shutil.copytree(sky, tmp_path / 'lsdb')}/"
     first, second = (Path(source) / pixel.partition for pixel in PARTITIONS)
