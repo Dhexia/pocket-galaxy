@@ -11,6 +11,7 @@ from bench.compare import answers, compare
 from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open_engine, statements
 from bench.engines.postgres import Postgres
 from bench.load import load
+from bench.spread import blocks_to_read
 from bench.tables import TABLES, Table, magnitude_bounds, random_sources, write_samples
 from pocket_galaxy.fetch import region_pixel
 from pocket_galaxy.position import Position, centre, separation
@@ -135,3 +136,16 @@ def test_postgres_uses_the_plan_that_it_is_told(
         assert {digest([held.answer(text)]) for held in plans.values()} == {expected}
     finally:
         server.drop_btree(column)
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_counts_the_blocks_that_may_hold_a_source(
+    engines: dict[str, Engine], folder: Path, name: str
+) -> None:
+    held = duckdb.execute(f"SELECT source_id FROM '{folder}/rows/*.parquet'").fetchall()
+    sources = [source_id for (source_id,) in held]
+
+    blocks = blocks_to_read(name, ALL_ROWS, [*sources[::1000], max(sources) + 1], folder)
+
+    # In this catalogue, source_id follows the order of the rows: one block is enough.
+    assert blocks == [1] * (len(blocks) - 1) + [0]
