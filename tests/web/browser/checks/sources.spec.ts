@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { centreOf, direction, pixelAt } from "../../../../web/src/healpix.ts";
 import { readColumns } from "../../../../web/src/tiles.ts";
 import { lookAt, placeOf, wholeSky, zoomed } from "../../../../web/src/view.ts";
-import { colorAt, keepDrawings } from "../support/frames.ts";
+import { colorsAt, keepDrawings } from "../support/frames.ts";
 import { MapPage } from "../support/map-page.ts";
 import { countFiles } from "../support/tiles.ts";
 
@@ -36,10 +36,12 @@ test("from close by, each source brighter than magnitude 16.5 is a point that a 
   const [x, y] = places[nearest];
   const parsecs = 100 * 2 ** ((Number(distance[nearest]) - 0.5) / 24);
 
-  const light = async (left: number, top: number): Promise<number> =>
-    (await colorAt(page, Math.round(left), Math.round(top))).reduce((sum, part) => sum + part);
+  // The pixel that holds each place. Rounding can give the next one.
+  const pixels = [x, x + 14].map((left) => [Math.floor(left), Math.floor(y)] as const);
   await expect(async () => {
-    expect(await light(x, y) - await light(x + 14, y)).toBeGreaterThan(100);
+    // In one image: the sky dims when the sources come out.
+    const [source, sky] = (await colorsAt(page, pixels)).map((color) => color.reduce((sum, part) => sum + part));
+    expect(source - sky).toBeGreaterThan(100);
   }).toPass({ timeout: 15_000 });
 
   await map.clickSky(x, y);
