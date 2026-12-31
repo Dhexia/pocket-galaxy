@@ -68,3 +68,38 @@ export function centreOf(level: number, pixel: number): Vector {
   const angle = ((middle * cap + column - row) / (2 * cap)) * QUARTER;
   return [away * Math.cos(angle), away * Math.sin(angle), z];
 }
+
+/** A part of the sky. The radius is the length of a chord: a small one is worth its angle, in radians. */
+export interface Disc {
+  readonly centre: Vector;
+  readonly radius: number;
+}
+
+/** Pixels that follow each other, both ends included. */
+export type PixelRange = readonly [first: number, last: number];
+
+const gapOf = ([x, y, z]: Vector, [a, b, c]: Vector): number => Math.hypot(a - x, b - y, c - z);
+
+export const inDisc = ({ centre, radius }: Disc, place: Vector): boolean => gapOf(centre, place) <= radius;
+
+/** The pixels whose centre is in a disc. cone.py goes down the levels in the same way. */
+export function pixelsIn({ centre, radius }: Disc, level: number): PixelRange[] {
+  const ranges: [first: number, last: number][] = [];
+  const visit = (own: number, pixel: number): void => {
+    // Nothing in a pixel is further than this from its centre.
+    const reach = own === level ? 0 : 2 ** -own;
+    const gap = gapOf(centre, centreOf(own, pixel));
+    if (gap > radius + reach) return;
+    if (gap + reach > radius) {
+      for (let child = 0; child < 4; child++) visit(own + 1, 4 * pixel + child);
+      return;
+    }
+    const width = 4 ** (level - own);
+    const [first, last] = [pixel * width, (pixel + 1) * width - 1];
+    const before = ranges.at(-1);
+    if (before && before[1] + 1 === first) before[1] = last;
+    else ranges.push([first, last]);
+  };
+  for (let base = 0; base < 12; base++) visit(0, base);
+  return ranges;
+}
