@@ -9,6 +9,7 @@ from subprocess import DEVNULL, CompletedProcess, run
 
 from bench.runs.kernel import empty_disk_cache, physical_cores
 from bench.runs.protocol import Case
+from bench.runs.results import Result
 
 # Each engine runs on eight physical cores. The client of a server runs on the others, if any.
 CORES = 8
@@ -90,8 +91,7 @@ def stop_engines(env: dict[str, str]) -> None:
     compose("rm", "--stop", "--force", env=env)
 
 
-def execute(case: Case, source_id: int, folder: Path) -> tuple[list[dict[str, float]], str]:
-    """The measures of the runs that ended, then why the next one failed."""
+def execute(case: Case, source_id: int, folder: Path) -> Result:
     env = os.environ | {
         "MEMORY": str(case.memory * 10**9),
         "CPUS": ",".join(map(str, physical_cores()[:CORES])),
@@ -101,5 +101,9 @@ def execute(case: Case, source_id: int, folder: Path) -> tuple[list[dict[str, fl
     empty_disk_cache()
     client = start(case, source_id, folder, env)
     done = run(client, env=env, stdin=DEVNULL, capture_output=True, text=True)
-    measures = [json.loads(line) for line in done.stdout.splitlines()]
-    return measures, failure(done) if done.returncode else ""
+    reason = failure(done) if done.returncode else ""
+    printed = [json.loads(line) for line in done.stdout.splitlines()]
+    if case.series == "clients" and printed:
+        [measure, durations] = printed
+        return Result([measure], reason, durations)
+    return Result(printed, reason)

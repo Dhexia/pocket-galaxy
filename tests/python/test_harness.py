@@ -44,21 +44,24 @@ def small(series: str, engine: str) -> Case:
 def test_a_cold_run_then_a_warm_one(folder: Path, engine: str) -> None:
     case = replace(small("main", engine), query="q5", table=Table(100))
 
-    (cold, warm), reason = execute(case, 1000, folder)
+    result = execute(case, 1000, folder)
 
-    assert reason == ""
+    assert result.failure == ""
+    cold, warm = result.measures
     assert cold["received_bytes"] == warm["received_bytes"] > 0
     # Everything fits in memory: the second run reads nothing.
     assert cold["disk_bytes"] > 0
     assert warm["disk_bytes"] == 0
+    assert cold["start_bytes"] > 0
     assert 0 < cold["peak_bytes"] <= 2 * 10**9
 
 
 @pytest.mark.parametrize("series", ["docker", "systemd"])
 def test_duckdb_runs_inside_and_outside_docker(folder: Path, series: str) -> None:
-    [cold], reason = execute(small(series, "duckdb"), 1000, folder)
+    result = execute(small(series, "duckdb"), 1000, folder)
 
-    assert reason == ""
+    assert result.failure == ""
+    [cold] = result.measures
     assert cold["disk_bytes"] > 0
     assert 0 < cold["peak_bytes"] <= 2 * 10**9
 
@@ -67,10 +70,11 @@ def test_duckdb_runs_inside_and_outside_docker(folder: Path, series: str) -> Non
 def test_several_clients(folder: Path, monkeypatch: pytest.MonkeyPatch, engine: str) -> None:
     monkeypatch.setattr(harness, "MINUTE", 2)
 
-    [found], reason = execute(replace(small("clients", engine), clients=4), 1000, folder)
+    result = execute(replace(small("clients", engine), clients=4), 1000, folder)
 
-    assert reason == ""
-    assert found["queries"] > 4
+    assert result.failure == ""
+    [found] = result.measures
+    assert found["queries"] == sum(queries for _, _, queries in result.durations) > 4
 
 
 def test_the_alarm_stops_a_client_inside_its_container(folder: Path) -> None:

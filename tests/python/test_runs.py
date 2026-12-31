@@ -1,6 +1,7 @@
 """The program of the measurements, without a server: plan, counters, client and results."""
 
 import csv
+import gzip
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
@@ -10,7 +11,18 @@ import duckdb
 import pytest
 
 from bench.load import load
-from bench.runs import Case, append, between, client, counters, failure, protocol, remaining
+from bench.runs import (
+    Case,
+    Result,
+    append,
+    between,
+    client,
+    counters,
+    disagreements,
+    failure,
+    protocol,
+    remaining,
+)
 from bench.runs.client import Question, one_client, several_clients
 from bench.tables import Table
 
@@ -107,9 +119,15 @@ def test_one_client_measures_a_cold_run_then_a_warm_one(
     cold, warm = one_client(question, cgroup, times=2, limit=60)
 
     assert cold["received_bytes"] == warm["received_bytes"] > 0
+    assert cold["rows"] == warm["rows"] > 0
+    # Between the two, it would take memory and time from the engine.
+    assert "digest" not in cold
+    assert warm["digest"] > 0
     assert cold["queries"] == warm["queries"] == 1
     assert min(cold["seconds"], warm["seconds"]) > 0
     assert cold["peak_bytes"] == 123456
+    # What the engine had read before its first question.
+    assert cold["start_bytes"] == 9000
 
 
 def test_several_clients_count_the_queries_that_end_in_time(
@@ -120,10 +138,15 @@ def test_several_clients_count_the_queries_that_end_in_time(
     monkeypatch.setattr(client, "DELAY", 1)
     question = Question("duckdb", SMALL, "q5", 0, folder)
 
-    found = several_clients(question, cgroup, clients=4, seconds=1, limit=60)
+    found, durations = several_clients(question, cgroup, clients=4, seconds=1, limit=60)
 
     assert found["seconds"] == 1
     assert found["queries"] > 4
+    assert 0 < found["median_seconds"] <= found["p95_seconds"] < 1
+    assert found["digest"] > 0
+    # Four clients, and every query that ended in time.
+    assert {number for number, _, _ in durations} == {1, 2, 3, 4}
+    assert sum(queries for _, _, queries in durations) == found["queries"]
 
 
 @pytest.mark.parametrize(
@@ -157,13 +180,12 @@ def test_a_fault_of_the_program_is_not_a_result() -> None:
 
 
 def test_a_failed_run_stays_and_is_not_repeated(tmp_path: Path) -> None:
-    file = tmp_path / "runs.csv"
     other = Case("main", "duckdb", SMALL, 8, "q5", 2)
 
-    append(file, PAIR, 7, [{"seconds": 1.5}], "stopped after 600 seconds")
-    append(file, other, 7, [{"seconds": 1.5}, {"seconds": 0.5}], "")
+    append(tmp_path, PAIR, 7, Result([{"seconds": 1.5}], "stopped after 600 seconds"))
+    append(tmp_path, other, 7, Result([{"seconds": 1.5}, {"seconds": 0.5}]))
 
-    with file.open(newline="") as lines:
+    with (tmp_path / "runs.csv").open(newline="") as lines:
         rows = list(csv.DictReader(lines))
     assert [(row["repetition"], row["run"], row["seconds"], row["failure"]) for row in rows] == [
         ("1", "cold", "1.5", ""),
@@ -171,14 +193,41 @@ def test_a_failed_run_stays_and_is_not_repeated(tmp_path: Path) -> None:
         ("2", "cold", "1.5", ""),
         ("2", "warm", "0.5", ""),
     ]
-    assert set(protocol()) - set(remaining(file, protocol())) == {PAIR, other}
+    assert set(protocol()) - set(remaining(tmp_path, protocol())) == {PAIR, other}
 
 
 def test_the_warm_run_does_not_follow_a_failed_cold_one(tmp_path: Path) -> None:
-    file = tmp_path / "runs.csv"
+    append(tmp_path, PAIR, 7, Result([], "killed, out of memory"))
 
-    append(file, PAIR, 7, [], "killed, out of memory")
-
-    with file.open(newline="") as lines:
+    with (tmp_path / "runs.csv").open(newline="") as lines:
         reasons = [row["failure"] for row in csv.DictReader(lines)]
     assert reasons == ["killed, out of memory", "not run, the cold run failed"]
+
+
+def test_keeps_the_durations_of_the_clients_once(tmp_path: Path) -> None:
+    case = Case("clients", "duckdb", SMALL, 32, "q1", 1, clients=4)
+    result = Result([{"seconds": 60, "queries": 3}], durations=[(1, 1500, 2), (2, 1700, 1)])
+
+    # The second time stands for a case that was interrupted before its line in runs.csv.
+    append(tmp_path, case, 7, result)
+    append(tmp_path, case, 7, result)
+
+    [file] = (tmp_path / "clients").iterdir()
+    with gzip.open(file, "rt", newline="") as lines:
+        assert list(csv.reader(lines)) == [
+            ["client", "microseconds", "queries"],
+            ["1", "1500", "2"],
+            ["2", "1700", "1"],
+        ]
+
+
+def test_finds_the_question_that_got_two_answers(tmp_path: Path) -> None:
+    other = Case("main", "postgres", SMALL, 32, "q5", 1)
+    failed = Case("main", "clickhouse", SMALL, 32, "q5", 1)
+    append(tmp_path, PAIR, 7, Result([{"rows": 3}, {"rows": 3, "digest": 12}]))
+    append(tmp_path, failed, 7, Result([], "killed, out of memory"))
+    assert disagreements(tmp_path) == []
+
+    append(tmp_path, other, 7, Result([{"rows": 3}, {"rows": 3, "digest": 13}]))
+
+    assert disagreements(tmp_path) == [("rows_5", "q5", "7")]

@@ -40,11 +40,14 @@ def counters(group: Path) -> Counters:
     )
 
 
+def most_read(before: dict[str, int], after: dict[str, int]) -> int:
+    """An array of disks and its disks count the same bytes: the largest number has them all."""
+    return max((count - before.get(disk, 0) for disk, count in after.items()), default=0)
+
+
 def between(before: Counters, after: Counters) -> dict[str, float]:
-    read = [count - before.disks.get(disk, 0) for disk, count in after.disks.items()]
     return {
-        # An array of disks and its disks count the same bytes: the largest number has them all.
-        "disk_bytes": max(read, default=0),
+        "disk_bytes": most_read(before.disks, after.disks),
         "peak_bytes": after.peak_bytes,
         "limit_hits": after.limit_hits - before.limit_hits,
         "oom_kills": after.oom_kills - before.oom_kills,
