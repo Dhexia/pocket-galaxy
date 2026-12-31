@@ -1,4 +1,4 @@
-// The projection of the 3D view. space.vert.glsl holds the same computation, for the graphics card.
+// The projection of the 3D view. space.glsl does the same on the graphics card.
 import type { Place } from "./gestures.ts";
 import type { Vector } from "./healpix.ts";
 import { axesOf, type View } from "./view.ts";
@@ -21,8 +21,6 @@ export interface Eye {
 
 // Of the shorter side of the screen: a field of 58 degrees.
 const FOCAL = 0.9;
-// In parsecs. Closer than that, a source would fly through the visitor.
-export const CLOSEST = 1;
 
 export function eyeOf({ far, longitude, latitude }: Stand, width: number, height: number): Eye {
   const [degree, scale] = [Math.PI / 180, FOCAL * Math.min(width, height)];
@@ -33,6 +31,6 @@ export function eyeOf({ far, longitude, latitude }: Stand, width: number, height
 export function placeFrom({ far, view }: Eye, at: Vector): Place | null {
   const [ahead, left, up] = axesOf(view).map((axis) => axis.reduce((sum, part, i) => sum + part * at[i], 0));
   const deep = far + ahead;
-  if (deep < CLOSEST) return null;
+  if (deep <= 0) return null;
   return [view.width / 2 - (view.scale * left) / deep, view.height / 2 - (view.scale * up) / deep];
 }
