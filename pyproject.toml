@@ -29,8 +29,11 @@ files = ["src", "tests", "bench"]
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
 pythonpath = [".", "tests/generate"]
-markers = ["engines: needs the servers of make check-engines"]
-addopts = ["--strict-markers", "-m", "not engines"]
+markers = [
+    "engines: needs the servers of make check-engines",
+    "runs: needs Linux, Docker and root, like the measurements",
+]
+addopts = ["--strict-markers", "-m", "not engines and not runs"]
 
 [dependency-groups]
 # Only the Hertzsprung-Russell diagram needs it: the map is built without it.
