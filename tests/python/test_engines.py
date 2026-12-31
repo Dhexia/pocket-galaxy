@@ -6,7 +6,8 @@ import duckdb
 import pytest
 from rows import write_catalogue
 
-from bench.compare import answers, compare, rows
+from bench.answers import digest, rows
+from bench.compare import answers, compare
 from bench.engines import CONES, ENGINES, QUERIES, RADIUS, Engine, holders, open_engine, workload
 from bench.load import load
 from bench.tables import TABLES, Table, random_sources, write_samples
@@ -39,8 +40,8 @@ def test_the_engines_agree(engines: dict[str, Engine], folder: Path, query: str)
     found = {name: answers(name, engine, query, source_id) for name, engine in engines.items()}
 
     assert all(found["duckdb"])
-    assert found["clickhouse"] == found["duckdb"]
-    assert found["postgres"] == found["duckdb"]
+    assert digest(found["clickhouse"]) == digest(found["duckdb"])
+    assert digest(found["postgres"]) == digest(found["duckdb"])
 
 
 @pytest.mark.parametrize("table", TABLES[1:], ids=lambda table: table.name)
@@ -68,7 +69,7 @@ def test_the_ranges_of_the_cone_change_nothing(engines: dict[str, Engine], name:
     for query in workload(name, 0)["q1"]:
         start, end = query.index("healpix29 BETWEEN"), query.index(")", query.index("BETWEEN"))
         everywhere = query[:start] + "healpix29 >= 0" + query[end:]
-        assert rows(engines[name].answer(everywhere)) == rows(engines[name].answer(query))
+        assert engines[name].answer(everywhere) == engines[name].answer(query)
 
 
 def test_a_cone_counts_the_sources_within_its_radius(
@@ -82,14 +83,16 @@ def test_a_cone_counts_the_sources_within_its_radius(
 
     found = answers("duckdb", engines["duckdb"], "q1", 0)
 
-    assert [int(count) for [(count, _)] in found] == expected
+    assert [int(count) for answer in found for count, _ in rows(answer)] == expected
     assert all(0 < count < 3000 for count in expected)
 
 
 def test_the_edges_of_the_rules(engines: dict[str, Engine], folder: Path) -> None:
     [source] = duckdb.execute(f"SELECT count(*) FROM '{folder}/rows/*.parquet'").fetchall()
-    [per_pixel] = answers("duckdb", engines["duckdb"], "q5", 0)
-    [fast] = answers("duckdb", engines["duckdb"], "q3", 0)
+    per_pixel, fast = (
+        [row for answer in answers("duckdb", engines["duckdb"], query, 0) for row in rows(answer)]
+        for query in ("q5", "q3")
+    )
 
     assert sum(int(total) for _, _, total, _ in per_pixel) == source[0]
     # 3 and 10.999, 11 and 12.999, 13 and 13.499, 13.5, 20.499, then 20.5 and 21.7.
