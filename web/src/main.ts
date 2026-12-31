@@ -3,6 +3,7 @@ import { moveCursor } from "./chart.ts";
 import { drawConstellations } from "./constellations.ts";
 import { count, signed } from "./describe.ts";
 import { element, make } from "./dom.ts";
+import { EverySource } from "./every.ts";
 import { listen } from "./gestures.ts";
 import { direction, positionOf, type Vector } from "./healpix.ts";
 import { NAKED_EYE } from "./journey.ts";
@@ -62,7 +63,10 @@ async function start(): Promise<void> {
     moveCursor(element("chart"), map[shown].at);
     PLACES.forEach(({ target }, i) => put(labels[i], target));
     drawPin();
-    if (shown === "journey") drawLandmarks();
+    if (shown === "journey") {
+      drawLandmarks();
+      every.follow();
+    }
   });
   const drawLandmarks = (): void => {
     const shown = { layer: state.layer, faintest: map.journey.faintest };
@@ -82,6 +86,7 @@ async function start(): Promise<void> {
     drawPanel(state, manifest);
     drawPin();
   };
+  const every = new EverySource(map, canvas, manifest.layer_bounds, () => change({ found: null, layer: LAYERS - 1 }));
   element("sources").textContent = `${count(manifest.sources)} sources of Gaia DR4`;
   drawLegend();
   change({});
@@ -99,6 +104,7 @@ async function start(): Promise<void> {
       tab.ariaBusy = null;
       if (turn !== turns) return;
       const open = (): void => {
+        every.leave();
         change({ picture, found: null });
         map.open(picture);
       };
@@ -132,6 +138,7 @@ async function start(): Promise<void> {
   lines.addEventListener("change", drawEye);
   eye.addEventListener("change", () => {
     drawEye();
+    if (eye.checked) every.putBack();
     // The eye sees no distance: the journey starts again from the whole sky.
     change({ eye: eye.checked, found: null, ...eye.checked && { layer: LAYERS - 1 } });
   });

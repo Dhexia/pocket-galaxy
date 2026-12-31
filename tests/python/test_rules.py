@@ -3,8 +3,11 @@ from pathlib import Path
 
 from pocket_galaxy.database import connect
 
+DATA = Path(__file__).parents[1] / "data"
 # One degree of sky around the Pleiades, field stars included, down to magnitude 15.
-PLEIADES = Path(__file__).parents[1] / "data/pleiades.parquet"
+PLEIADES = DATA / "pleiades.parquet"
+# Edge cases and their answers, that sources.test.ts gives to the rule of the map.
+DISTANCES = DATA / "distances.parquet"
 # In parsecs, from radio parallaxes, without Gaia: Melis et al. (2014), arxiv.org/abs/1408.6544
 PUBLISHED, PUBLISHED_ERROR = 136.2, 1.2
 # In mas/yr: Tarricq et al. (2022), as listed in table 1 of arxiv.org/abs/2408.05423
@@ -34,3 +37,27 @@ def test_distance_of_the_pleiades() -> None:
     # The figures of the README. Without the bias, the distance would be 136.5 parsecs.
     assert (round(distance, 1), round(error, 1)) == (135.4, 0.2)
     assert abs(distance - PUBLISHED) < 2 * hypot(error, PUBLISHED_ERROR)
+
+
+def test_the_answers_given_to_the_map_are_those_of_the_rules() -> None:
+    with connect() as db:
+        [(cases, wrong)] = db.execute(
+            """
+            WITH answers AS (
+                SELECT
+                    name,
+                    distance AS given,
+                    CASE
+                        WHEN is_known(parallax_over_error, unreliable, bias)
+                            THEN distance(parallax, bias)
+                    END AS expected
+                FROM read_parquet($file)
+            )
+
+            SELECT count(*), list(name) FILTER (given IS DISTINCT FROM expected) FROM answers
+            """,
+            {"file": str(DISTANCES)},
+        ).fetchall()
+
+    assert cases > 0
+    assert wrong is None

@@ -45,7 +45,7 @@ const ARCMINUTES = 3517.9;
 const LIMIT_NOISE = 0.3;
 
 export const count = (value: number): string => Math.round(value).toLocaleString("en-GB");
-const about = (value: number, digits = 3): string => Number(value.toPrecision(digits)).toLocaleString("en-GB");
+export const about = (value: number, digits = 3): string => Number(value.toPrecision(digits)).toLocaleString("en-GB");
 const percent = (share: number): string => `${(100 * share).toPrecision(share < 0.1 ? 2 : 3)}%`;
 /** With the sign that is as wide as a plus. */
 export const signed = (value: number, decimals = 2): string => value.toFixed(decimals).replace("-", "−");
@@ -103,7 +103,7 @@ function describeStar({ origin, magnitude, color, distance, named }: FoundStar):
   // A tile keeps its values in steps.
   const [start, digits, decimals] = origin === "tile" ? ["About ", 2, 1] : ["", 3, 2];
   const brightness = signed(magnitude, decimals);
-  const kind = origin === "tile" ? "Source" : "Bright source";
+  const kind = origin === "bright" || origin === "other list" ? "Bright source" : "Source";
   const [name, value] = named ? [named.designation, named.name] : [kind, `${band} = ${brightness}`];
   const first = named ? [[`Magnitude ${band}`, brightness] as const] : [];
   if (origin === "other list") {

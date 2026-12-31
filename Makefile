@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks extracts api
+.PHONY: check check-python check-web check-browser check-engines compare-engines fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks esa-files extracts api
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -118,9 +118,13 @@ layers:
 landmarks:
 	uv run --locked python -m pocket_galaxy.landmarks data/site web/src/landmarks.json
 
+# The files that the map reads at ESA, with their sizes.
+esa-files:
+	uv run --locked python -m pocket_galaxy.fetch.region_sizes web/src/esa-files.json
+
 # The files that the tests read. The tiles come from make fetch and make build.
 extracts:
-	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'sky', 'blocks')]"
+	uv run --locked python -c "from pocket_galaxy.database import connect; [connect().execute(open(f'tests/data/{name}.sql').read()) for name in ('pleiades', 'esa', 'sky', 'blocks', 'distances')]"
 	cp data/site/journey/6/0.parquet tests/data/journey-6-0.parquet
 	cp data/site/science/8/1.parquet tests/data/science-8-1.parquet
 	uv run --locked python tests/generate/limits.py 'data/lsdb/dataset/*/*/*.parquet' tests/data/limits.parquet

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parquetReadObjects } from "hyparquet";
 import { decompressZstd } from "hyparquet-compressors";
 
-import { centreOf, direction, pixelAt, positionOf } from "../../../web/src/healpix.ts";
+import { centreOf, direction, inDisc, pixelAt, pixelsIn, positionOf } from "../../../web/src/healpix.ts";
 
 const SKY = new URL("../../data/sky.parquet", import.meta.url);
 
@@ -33,6 +33,22 @@ test("the centre of each pixel of the sky falls in that pixel", () => {
   for (const level of [0, 1, 6]) {
     for (let pixel = 0; pixel < 12 * 4 ** level; pixel++) {
       assert.equal(pixelAt(level, centreOf(level, pixel)), pixel);
+    }
+  }
+});
+
+test("the pixels in a disc are those that a search through the whole sky finds, in as few ranges as possible", () => {
+  // Around a pole, on the corner of three faces, and in the middle of one.
+  for (const centre of [direction(0, 90), centreOf(6, 4 ** 6 - 1), centreOf(6, 5 * 4 ** 6 + 1234)]) {
+    for (const radius of [0.001, 0.05, 0.4]) {
+      const expected = Array.from({ length: 12 * 4 ** 6 }, (_, pixel) => pixel)
+        .filter((pixel) => inDisc({ centre, radius }, centreOf(6, pixel)));
+
+      const ranges = pixelsIn({ centre, radius }, 6);
+
+      const found = ranges.flatMap(([first, last]) => Array.from({ length: last - first + 1 }, (_, i) => first + i));
+      assert.deepEqual(found, expected);
+      assert.ok(ranges.every(([first], i) => i === 0 || ranges[i - 1][1] + 1 < first));
     }
   }
 });

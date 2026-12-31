@@ -138,6 +138,7 @@ h2 {
 .legend,
 .choices small,
 #show small,
+#every p,
 #places small,
 footer {
   font-size: 13px;
@@ -576,6 +577,36 @@ dd,
   margin-left: 26px;
 }
 
+/* Every source of a part of the sky */
+
+#every h2 {
+  margin-bottom: 6px;
+}
+
+/* The eye does not see them. */
+#panel:has(#eye:checked) #every {
+  display: none;
+}
+
+.action {
+  min-height: 36px;
+  margin: 12px 8px 0 0;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--raised);
+  font-weight: 500;
+}
+
+.action:hover {
+  background: var(--off);
+}
+
+.action[aria-disabled="true"] {
+  background: var(--raised);
+  color: var(--soft);
+  cursor: default;
+}
+
 /* What the last click found */
 
 .head {
@@ -702,6 +733,25 @@ details p {
   opacity: 1;
 }
 
+/* Over the sky once its sources are sorted: they are no longer where a click would look for them. */
+#sorted {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: round(down, 100%, 1px);
+  pointer-events: none;
+}
+
+.sorting #sorted {
+  pointer-events: auto;
+}
+
+.sorting #labels,
+.sorting #pin,
+.sorting #position {
+  display: none;
+}
+
 #labels {
   inset: 0;
   font-size: 13px;
@@ -821,6 +871,10 @@ nav button:focus-visible {
   .tabs button,
   #places button {
     height: 44px;
+  }
+
+  .action {
+    min-height: 44px;
   }
 
   .far #labels {

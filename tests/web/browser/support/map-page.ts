@@ -42,9 +42,14 @@ export class MapPage {
     await this.page.waitForFunction(() => document.getAnimations().length === 0);
   }
 
+  /** The button of a place, in their list. */
+  place(name: string): Locator {
+    return this.page.locator("#places").getByRole("button", { name });
+  }
+
   /** Flies to a place of the list. */
   async visit(place: string): Promise<void> {
-    await this.page.getByRole("button", { name: place }).click();
+    await this.place(place).click();
     await this.arriveAt(place);
   }
 
