@@ -1,4 +1,4 @@
-.PHONY: check check-python check-web check-browser check-engines compare-engines bench-rows fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks esa-files extracts api
+.PHONY: check check-python check-web check-browser check-engines compare-engines check-runs bench-rows bench fetch build build-1gb verify serve archive site measure-map pictures sizes hr survey layers landmarks esa-files extracts api
 
 REGIONS = 0010
 # The full sky: make build SOURCE=https://data.lsdb.io/hats/gaia_dr4/gaia/
@@ -8,9 +8,16 @@ REGION_0010 = https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/data/region=0010
 TILES = https://github.com/Dhexia/pocket-galaxy/releases/download/v0.3.0/tiles.tar
 # The part of the browser checks to run, for the machines of the CI.
 SHARD = 1/1
-# Apart from the servers of the measurements, whose volumes hold hours of loading.
-ENGINES = docker compose --project-name pocket-galaxy-check --profile '*' \
-	--file bench/compose.yaml --file bench/compose.override.yaml
+# The engines of the checks, apart from those of the measurements, whose volumes hold hours of loading.
+CHECKS = check-engines compare-engines check-runs
+$(CHECKS): export COMPOSE_PROJECT_NAME = pocket-galaxy-check
+$(CHECKS): export COMPOSE_FILE = bench/compose.yaml:bench/compose.override.yaml
+$(CHECKS): export MEMORY = 2000000000
+bench: export COMPOSE_PROJECT_NAME = pocket-galaxy-bench
+bench: export COMPOSE_FILE = bench/compose.yaml
+bench: export MEMORY = 32000000000
+$(CHECKS) bench: export CLICKHOUSE_PORT = 18123
+$(CHECKS) bench: export POSTGRES_PORT = 15432
 
 check: check-python check-web check-browser
 
@@ -29,7 +36,7 @@ check-browser: node_modules/.package-lock.json
 	npm run chromium
 	SITE=$(CURDIR)/data/test-site npm run test:browser -- --shard=$(SHARD)
 
-# The rows of the measurements and their samples. The full sky: make bench-rows REGIONS="0 1 2 3 4 5 6 7 8 9 A B"
+# The rows of the measurements and their samples. The full sky: REGIONS="0 1 2 3 4 5 6 7 8 9 A B"
 bench-rows:
 	uv run --locked python -m bench.tables data/bench $(REGIONS)
 
@@ -39,12 +46,22 @@ check-engines: COMMAND = uv run --locked pytest -m engines
 compare-engines: COMMAND = uv run --locked python -m bench.load data/bench && uv run --locked python -m bench.compare data/bench
 compare-engines: REGIONS = 0010 31301 7003002
 compare-engines: bench-rows
-check-engines compare-engines: export MEMORY = 2000000000
-check-engines compare-engines: export CLICKHOUSE_PORT = 18123
-check-engines compare-engines: export POSTGRES_PORT = 15432
 check-engines compare-engines:
-	$(ENGINES) up --wait
-	$(COMMAND); status=$$?; $(ENGINES) down --volumes; exit $$status
+	docker compose up --wait clickhouse postgres
+	$(COMMAND); status=$$?; docker compose --profile '*' down --volumes; exit $$status
+
+# The program of the measurements, on a small catalogue. Needs Linux, Docker and root: it empties the disk cache.
+check-runs:
+	uv sync --locked
+	sudo --preserve-env .venv/bin/pytest -m runs; status=$$?; docker compose --profile '*' down --volumes; exit $$status
+
+# The measurements, on the same kind of machine. A second start resumes at the first run without a result.
+bench: bench-rows
+	docker compose build duckdb
+	docker compose up --wait clickhouse postgres
+	uv run --locked python -m bench.load data/bench
+	uv run --locked python -m bench.compare data/bench
+	sudo --preserve-env .venv/bin/python -m bench.run data/bench bench/results
 
 node_modules/.package-lock.json: package-lock.json
 	npm ci
