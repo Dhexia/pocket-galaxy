@@ -23,6 +23,9 @@ and the benchmark will measure its time and memory in DuckDB, PostgreSQL and Cli
 For fun, the map also draws the 111 million sources brighter than G = 16.5 one by one. They take 509 MB, within the 1 GB
 of GitHub Pages. With a server, this would be a query, not a copy.
 
+The fainter ones stay at ESA. From close by, a click reads every source in view from the files of the catalogue: the
+browser finds the rows in the page index of Parquet, and requests only their bytes. The Pleiades take 3 MB of the 581 GB.
+
 ## Pipeline design
 
 | Concept | In this pipeline | Proof |
