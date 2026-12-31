@@ -1,5 +1,7 @@
 # For a laptop or a small server, never loaded for a measurement: Docker refuses more cores than it has.
 services:
+  duckdb:
+    cpus: 4
   clickhouse:
     cpus: 4
   postgres:

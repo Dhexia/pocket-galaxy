@@ -1,11 +1,33 @@
-# The servers of the measurements. MEMORY is the limit of each container, in bytes.
+# The engines of the measurements. MEMORY is the limit of each container, in bytes.
 x-engine: &engine
   cpus: 8
+  # Eight physical cores. Without a list, any core.
+  cpuset: ${CPUS:-}
   mem_limit: ${MEMORY:?the memory limit, in bytes}
   # The same value for memory and swap: no swap.
   memswap_limit: ${MEMORY}
 
+# A server starts hundreds of times: its client waits as little as possible. Once started, it is left alone.
+x-often: &often
+  interval: 1h
+  start_period: 60s
+  start_interval: 500ms
+
 services:
+  duckdb:
+    <<: *engine
+    profiles: [duckdb]
+    build:
+      context: ..
+      dockerfile: bench/engines/duckdb/Dockerfile
+      target: runner
+    # The first process of a container ignores the alarm that stops a run after ten minutes.
+    init: true
+    environment:
+      MEMORY: ${MEMORY}
+    volumes:
+      - ${DATA:-../data/bench}:/data
+
   clickhouse:
     <<: *engine
     profiles: [clickhouse]
@@ -25,8 +47,7 @@ services:
       - clickhouse:/var/lib/clickhouse
     healthcheck:
       test: [CMD, clickhouse-client, --query, SELECT 1]
-      interval: 2s
-      retries: 30
+      <<: *often
 
   postgres:
     <<: *engine
@@ -50,8 +71,7 @@ services:
     healthcheck:
       # By TCP: while the image creates the database, it only answers on its local socket.
       test: [CMD, pg_isready, --host, 127.0.0.1, --username, postgres]
-      interval: 2s
-      retries: 30
+      <<: *often
 
 volumes:
   clickhouse:
