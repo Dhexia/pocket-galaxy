@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" role="img" aria-label="Open the map">
+  <rect width="280" height="64" rx="32" fill="#ff8a3d"/>
+  <g fill="none" stroke="#0e1012" stroke-width="2.6">
+    <circle cx="44" cy="32" r="14.5"/>
+    <circle cx="44" cy="36.5" r="10"/>
+  </g>
+  <circle cx="44" cy="41" r="5.4" fill="#0e1012"/>
+  <text x="74" y="39.5" fill="#0e1012" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="700">Open the map</text>
+  <path fill="none" stroke="#0e1012" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M231,32 h20 M243,24 l8,8 l-8,8"/>
+</svg>
