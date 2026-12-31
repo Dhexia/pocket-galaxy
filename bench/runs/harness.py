@@ -90,7 +90,8 @@ def failure(done: CompletedProcess[str]) -> str:
 
 
 def stop_engines(env: dict[str, str]) -> None:
-    compose("rm", "--stop", "--force", env=env)
+    # rm would leave the containers of compose run: one of them holds the lock of the DuckDB file.
+    compose("down", "--remove-orphans", env=env)
 
 
 def environment(memory: int, folder: Path) -> dict[str, str]:

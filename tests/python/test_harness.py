@@ -118,3 +118,14 @@ def test_builds_an_index_for_its_stage_only(
     # New results: their first stage must not see this index.
     indexes.prepare_indexes(first, parameters, folder, tmp_path / "other")
     assert indexes.connect(Table(100)).value("SELECT to_regclass('sources_source_id')") is None
+
+
+def test_nothing_stays_from_an_interrupted_run(folder: Path) -> None:
+    env = harness.environment(2, folder)
+    client = ("--detach", "--entrypoint", "sleep", "duckdb", "60")
+    container = harness.compose("run", *client, env=env)
+
+    harness.stop_engines(env)
+
+    left = run(["docker", "ps", "--all", "--quiet", "--no-trunc"], capture_output=True, text=True)
+    assert container not in left.stdout.split()
