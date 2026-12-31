@@ -10,6 +10,9 @@ const LARGEST_HALF_FLOAT = 65_504;
 /** Of BP - RP in the tiles, in magnitudes. */
 export const COLOR_STEP = 0.05;
 
+/** The distance in parsecs of a step of distance_step, in rules.sql: its middle, or another part of the way through it. */
+export const stepDistance = (step: number, part = 0.5): number => 100 * 2 ** ((step - 1 + part) / 24);
+
 export type Columns = Record<string, ArrayLike<number | bigint | null>>;
 
 /** Totals of the layers up to each one, layer after layer, so the slider only picks where to read. */

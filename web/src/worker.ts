@@ -4,7 +4,7 @@ import { centreOf } from "./healpix.ts";
 import { limitTile, pixelShares, type PixelShares, type ScienceTile } from "./limits.ts";
 import type { Answer, Request } from "./reader.ts";
 import { packSources, type Sources } from "./sources.ts";
-import { COLOR_STEP, drawable, LAYERS, PIXELS, readColumns, runningTotals, type Columns, type Tile } from "./tiles.ts";
+import { COLOR_STEP, drawable, LAYERS, PIXELS, readColumns, runningTotals, stepDistance, type Columns, type Tile } from "./tiles.ts";
 
 export interface JourneyTile extends Tile {
   readonly samples: Float32Array;
@@ -68,8 +68,7 @@ async function closeSources(
     at: centreOf(level, Number(number)),
     magnitude: Number(magnitude[i]) / 10,
     color: orNull(color[i], (steps) => steps * COLOR_STEP),
-    // The middle of a step of distance_step, in rules.sql.
-    distance: orNull(distance[i], (step) => 100 * 2 ** ((step - 0.5) / 24)),
+    distance: orNull(distance[i], stepDistance),
   })).filter((source) => source.magnitude > faintestBright), bounds);
 }
 

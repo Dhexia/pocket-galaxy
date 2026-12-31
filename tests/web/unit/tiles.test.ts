@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { drawable, LAYERS, PIXELS, readColumns, runningTotals } from "../../../web/src/tiles.ts";
+import { drawable, LAYERS, PIXELS, readColumns, runningTotals, stepDistance } from "../../../web/src/tiles.ts";
 
 // Built by `make build` from the partition of region 0010, which is a sixteenth of this tile.
 const TILE = new URL("../../data/journey-6-0.parquet", import.meta.url);
 const BLOCKS = new URL("../../data/blocks.parquet", import.meta.url);
+const DISTANCES = new URL("../../data/distances.parquet", import.meta.url);
 
 test("a file in several blocks gives all its rows, or squares of the densest fields would stay empty", async () => {
   const { pixel, color } = await readColumns(new Uint8Array(readFileSync(BLOCKS)).buffer);
@@ -45,6 +46,18 @@ test("a layer adds its sources and its colour to the layers before it", () => {
   assert.equal(colors[4], 1 + 20 + 30);
   assert.equal(colors[15], colors[4]);
   assert.equal(density.reduce((sum, value) => sum + value), totals.reduce((a, b) => a + b));
+});
+
+test("a distance is inside the step that rules.sql gives it, and the page reads the middle of that step", async () => {
+  const { name, distance, step } = await readColumns(new Uint8Array(readFileSync(DISTANCES)).buffer);
+  const known = Array.from(name, (_, i) => i).filter((i) => distance[i] !== null);
+
+  assert.ok(known.length > 0);
+  for (const i of known) {
+    const [start, middle, end] = [0, undefined, 1].map((part) => stepDistance(Number(step[i]), part));
+    assert.ok(start < Number(distance[i]) && Number(distance[i]) <= end, `${name[i]}: from ${start} to ${end} pc`);
+    assert.ok(Math.abs(middle / Math.sqrt(start * end) - 1) < 1e-12);
+  }
 });
 
 test("the fullest pixel of the sky fits in a half float, or the graphics card would draw it black", () => {

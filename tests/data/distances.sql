@@ -1,4 +1,5 @@
--- The edge cases of a known distance, with the answers of rules.sql: the map has the same rule, in sources.ts.
+-- The edge cases of a known distance, with the answers of rules.sql: the map has the same rules, in sources.ts
+-- and tiles.ts.
 COPY (
     SELECT
         name,
@@ -9,9 +10,11 @@ COPY (
         CASE
             WHEN is_known(parallax_over_error::FLOAT, unreliable, bias)
                 THEN distance(parallax::DOUBLE, bias::DOUBLE)
-        END AS distance
+        END AS distance,
+        distance_step(distance)::SMALLINT AS step
     FROM (
         VALUES
+        ('next to the Sun', 500, 5000, -0.04, false),
         ('near', 10, 500, -0.04, false),
         ('far, where the bias counts', 0.21, 12, -0.046, false),
         ('just above the threshold', 1.3, 10.000001, -0.04, false),
