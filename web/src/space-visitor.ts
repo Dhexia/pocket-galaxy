@@ -43,6 +43,11 @@ export class Visitor implements Movable {
     return this.#at.at;
   }
 
+  /** Where the visitor goes, on the same scale. */
+  get goal(): number {
+    return this.#at.to;
+  }
+
   goTo(at: number): void {
     this.#move(() => (this.#at.to = clamp(at, this.#stepOf(NEAREST), this.#stepOf(FARTHEST))));
   }

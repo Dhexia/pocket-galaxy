@@ -513,6 +513,10 @@ dd,
   margin-top: 20px;
 }
 
+.legend p + p {
+  margin-top: 8px;
+}
+
 .legend ul {
   display: grid;
   gap: 4px;
@@ -728,7 +732,7 @@ details p {
   transition: opacity 0.3s, visibility 0.3s;
 }
 
-.lines:not(.science) #figures {
+.lines:not(.science, .space) #figures {
   visibility: visible;
   opacity: 1;
 }
@@ -784,8 +788,20 @@ details p {
 }
 
 #labels .star::before,
-.science #labels .star {
+.science #labels .star,
+.space #labels :not(.star),
+.space #position {
   display: none;
+}
+
+/* The places of the 3D view are not points of the map, unlike the stars. */
+.space #labels .star::before {
+  display: block;
+}
+
+#labels .turned::before {
+  right: -2px;
+  left: auto;
 }
 
 #labels .turned {

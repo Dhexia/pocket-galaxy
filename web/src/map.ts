@@ -4,6 +4,8 @@ import { Journey } from "./journey.ts";
 import { eased, still } from "./motion.ts";
 import { Reader } from "./reader.ts";
 import { Science } from "./science.ts";
+import { canDrawSpace } from "./space-field.ts";
+import { Space } from "./space.ts";
 import { directionAt, hold, lookAt, resized, wayBetween, wholeSky, zoomed, type View, type Way } from "./view.ts";
 
 export interface Manifest {
@@ -11,6 +13,8 @@ export interface Manifest {
   readonly levels: { readonly journey: readonly number[]; readonly science: readonly number[] };
   /** The sources that can be drawn one by one: their tiles, the level of their positions, and the faintest. */
   readonly points: { readonly tile_level: number; readonly level: number; readonly faintest: number };
+  /** Those of the 3D view: how many there are, and the files that share them. */
+  readonly space: { readonly files: number; readonly faintest: number; readonly sources: number; readonly bytes: number };
   readonly layer_bounds: readonly number[];
   readonly slice_bounds: readonly number[];
   /** Over all the tiles: the sources of each layer, then those of each slice and their known distances. */
@@ -21,8 +25,8 @@ export interface Manifest {
 
 /** One way to show the sky. */
 export interface Picture {
-  /** The finest level that the view needs. */
-  readonly level: number;
+  /** What the gestures move, if it is not the view of the sky. */
+  readonly visitor?: Movable;
   /** True once something of the sky can be drawn. */
   readonly ready: boolean;
   /** The step of the slider that is drawn, between two of them on the way from one to the other. */
@@ -32,7 +36,7 @@ export interface Picture {
   draw(view: View, now: number): void;
 }
 
-export type PictureName = "journey" | "science";
+export type PictureName = "journey" | "science" | "space";
 
 interface Flight {
   readonly from: View;
@@ -57,6 +61,7 @@ export class SkyMap implements Movable {
   readonly #gl: WebGL2RenderingContext;
   readonly #onDraw: () => void;
   #science: Science | null = null;
+  #space: Space | null = null;
   #shown: PictureName = "journey";
   /** The hidden picture, while it gets ready, and who waits for it. */
   #next: PictureName | null = null;
@@ -90,8 +95,24 @@ export class SkyMap implements Movable {
     return this.#science;
   }
 
+  /** The same for its files. */
+  get space(): Space {
+    this.#space ??= new Space(this.#gl, this.#manifest, this.#reader, () => this.#redraw());
+    return this.#space;
+  }
+
+  get hasSpace(): boolean {
+    return canDrawSpace(this.#gl);
+  }
+
   get shown(): PictureName {
     return this.#shown;
+  }
+
+  /** What the gestures move in the picture on the screen. */
+  get moved(): Movable {
+    const picture: Picture = this[this.#shown];
+    return picture.visitor ?? this;
   }
 
   /** Loads a hidden picture where the visitor looks. Resolves once it can be drawn. */

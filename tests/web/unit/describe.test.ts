@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeFound, describeSlices } from "../../../web/src/describe.ts";
+import { describeFound, describeSlices, describeSpace } from "../../../web/src/describe.ts";
 import type { FoundStar } from "../../../web/src/journey.ts";
 import { SLICES } from "../../../web/src/limits.ts";
 import type { Manifest } from "../../../web/src/map.ts";
@@ -11,6 +11,7 @@ const SKY: Manifest = {
   sources: 1800,
   levels: { journey: [6, 8, 10], science: [6, 8] },
   points: { tile_level: 5, level: 19, faintest: 16.5 },
+  space: { files: 32, faintest: 14, sources: 15_241_225, bytes: 80_016_093 },
   layer_bounds: [],
   layer_sources: [],
   slice_bounds: [11, ...Array.from({ length: SLICES - 2 }, (_, k) => 13 + k / 2)],
@@ -47,6 +48,13 @@ test("a star says its name, and whether Gaia measured it", () => {
   assert.equal(say(missing).value, "V = −1.44");
   assert.deepEqual(say({ ...missing, named: { ...named, name: "Sirius" } }).facts, [["Magnitude V", "−1.44"], ["Main table of Gaia DR4", "Not in it"]]);
   assert.match(say(missing).note, /another list/);
+});
+
+test("the 3D view says how far its visitor is, and which sources it draws", () => {
+  const { value, note, total } = describeSpace(5432, 1_905_153, SKY);
+
+  assert.deepEqual([value, note], ["5,400 pc", "18,000 light-years"]);
+  assert.equal(total, "1,905,153 of 15,241,225 sources drawn: those of magnitude 14 or brighter with a distance known to about 10% or better");
 });
 
 test("the limit of a pixel has one decimal, since chance alone moves it by more than a hundredth", () => {

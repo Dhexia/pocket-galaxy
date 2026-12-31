@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+type View = "Journey" | "Known distances" | "3D";
+
+// What the class of the page says of the view on the screen.
+const SHOWN: Readonly<Record<View, RegExp>> = {
+  Journey: /^(?!.*(science|space))/, "Known distances": /science/, "3D": /space/,
+};
+
 /** The map, as a visitor uses it. */
 export class MapPage {
   readonly page: Page;
@@ -30,15 +37,14 @@ export class MapPage {
     await expect(this.page.locator("body")).toHaveClass(/ready/);
   }
 
-  tab(view: "Journey" | "Known distances"): Locator {
+  tab(view: View): Locator {
     return this.page.getByRole("button", { name: view, exact: true });
   }
 
   /** Changes the view, and waits until it is alone on the screen. */
-  async show(view: "Journey" | "Known distances"): Promise<void> {
+  async show(view: View): Promise<void> {
     await this.tab(view).click();
-    const body = expect(this.page.locator("body"));
-    await (view === "Known distances" ? body : body.not).toHaveClass(/science/);
+    await expect(this.page.locator("body")).toHaveClass(SHOWN[view]);
     await this.page.waitForFunction(() => document.getAnimations().length === 0);
   }
 

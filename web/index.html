@@ -18,6 +18,7 @@
       <div class="tabs" role="group" aria-label="View">
         <button data-picture="journey" aria-pressed="true">Journey</button>
         <button data-picture="science" aria-pressed="false">Known distances</button>
+        <button data-picture="space" aria-pressed="false">3D</button>
       </div>
 
       <section id="setting">
@@ -31,10 +32,18 @@
           <input id="slider" type="range" min="0">
           <div class="plot" aria-hidden="true"></div>
           <div class="axis" aria-hidden="true"></div>
-          <p class="key"><span>Whole sky</span><span>Here, where you clicked</span></p>
+          <p class="key" data-picture="journey science"><span>Whole sky</span><span>Here, where you clicked</span></p>
         </div>
         <p class="how" data-picture="science" hidden>Each bar is a slice of brightness, from bright sources on the left to faint ones on the right. Its height is the share of known distances.</p>
         <p id="total"></p>
+        <div data-picture="space" hidden>
+          <button id="leave" class="action">Leave the Sun</button>
+          <button id="draw-all" class="action"></button>
+        </div>
+        <div class="legend" data-picture="space" hidden>
+          <p>Drag to turn, scroll to move away. Each point is a source.</p>
+          <p>Distances are kept in steps of 3%. The sources are spread inside each step.</p>
+        </div>
         <p class="legend" data-picture="journey">The striped bar holds the sources without a known distance. It is not to scale.</p>
         <div class="legend" data-picture="science" hidden>
           <h2>Colour on the map</h2>
@@ -59,7 +68,7 @@
         <button id="every-second" class="action">Go to the Pleiades</button>
       </section>
 
-      <section id="found">
+      <section id="found" data-picture="journey science">
         <p id="found-none">Click a star or a pixel to read it.</p>
         <div id="found-some" hidden>
           <div class="head">
@@ -74,7 +83,7 @@
         </div>
       </section>
 
-      <section id="where">
+      <section id="where" data-picture="journey science">
         <h2>Places</h2>
         <ul id="places"></ul>
       </section>
@@ -90,7 +99,8 @@
           <p data-picture="journey">The main table of Gaia DR4 keeps only good measurements. It lacks <span id="missing">some</span> of the stars that the eye can see, the brightest ones among them. The map draws them from other lists, and does not count them.</p>
           <p data-picture="science" hidden>Sources are sorted into 18 slices of magnitude, one bar each. The limit is where the share of known distances first falls below one half, on a straight line between the centres of two slices. A slice with fewer than 20 sources takes the share of a wider pixel, and the line of a pixel is cut where even that one has too few. Small differences between neighbouring pixels are mostly chance.</p>
           <p data-picture="science" hidden>A distance is known when its parallax is more than ten times its error, when its measurement is not flagged as unreliable, and when its bias is published. Two special pipelines publish no bias: one for crowded fields, one for the surroundings of other sources.</p>
-          <p>The sky is drawn in Galactic coordinates, with the Hammer projection. The position under the pointer is in the ICRS frame, at epoch J2017.5.</p>
+          <p data-picture="space" hidden>The rings are drawn in the plane of the Galaxy, 100 pc, 1 kpc and 5 kpc from the Sun. The crowd around the Sun is an effect of the measurement, not the shape of the Galaxy: far away, only bright sources have a known distance.</p>
+          <p data-picture="journey science">The sky is drawn in Galactic coordinates, with the Hammer projection. The position under the pointer is in the ICRS frame, at epoch J2017.5.</p>
           <p>Nine crowded fields were observed in a special mode, among them Omega Centauri and the densest parts of the Magellanic Clouds. They show sources about 3 magnitudes fainter, so more of them.</p>
           <p>About three million binaries have no parallax in this table of Gaia DR4. They count as sources without a known distance.</p>
           <p>This work has made use of data from the European Space Agency (ESA) mission <a href="https://www.cosmos.esa.int/gaia">Gaia</a>, processed by the Gaia Data Processing and Analysis Consortium (<a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">DPAC</a>). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.</p>
@@ -101,7 +111,7 @@
     </aside>
 
     <main id="stage">
-      <canvas id="sky" tabindex="0" aria-label="Map of the sky. Arrows move it, plus and minus zoom, zero shows the whole sky, Enter reads its centre."></canvas>
+      <canvas id="sky" tabindex="0"></canvas>
       <canvas id="figures" aria-hidden="true"></canvas>
       <div id="labels" aria-hidden="true"></div>
       <div id="pin" hidden></div>
@@ -110,7 +120,7 @@
       <nav aria-label="Zoom">
         <button id="closer" class="icon" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
         <button id="farther" class="icon" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
-        <button id="home" class="icon" aria-label="Whole sky"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6.5" ry="3.5"/></svg></button>
+        <button id="home" class="icon"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6.5" ry="3.5"/></svg></button>
       </nav>
     </main>
   </body>

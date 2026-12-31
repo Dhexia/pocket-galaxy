@@ -23,7 +23,7 @@ const MOVES: Readonly<Record<string, Place>> = {
   ArrowDown: [0, -STEP],
 };
 
-/** Drag, wheel, pinch, keyboard and click. The place under the pointer stays under it. */
+/** Drag, wheel, pinch, keyboard and click, for what is on the screen. */
 export function listen(canvas: HTMLCanvasElement, moved: () => Movable, onClick: (...at: Place) => void): void {
   const pointers = new Map<number, Place>();
   let spread = 0;
